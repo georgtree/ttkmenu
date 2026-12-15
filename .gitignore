@@ -1,0 +1,12 @@
+/Makefile
+/config.status
+/config.log
+/pkgIndex.tcl
+/configure~
+/autom4te.cache/
+/docs/_sources/
+/docs/sphinx/
+/docs/.doctrees/
+/dist/
+/win/build/
+/docs/.buildinfo

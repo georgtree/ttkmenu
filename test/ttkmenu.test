@@ -1,0 +1,372 @@
+package require Tcl 9.0-
+package require tcltest 2
+namespace import ::tcltest::*
+package require ttkmenu
+namespace import ::ttkmenu::*
+::tcltest::configure {*}$argv
+
+namespace eval ::tmtest {
+    variable errors {}
+    proc await {condition} {
+        set deadline [expr {[clock milliseconds]+3000}]
+        while {1} {
+            update
+            if {[uplevel 1 [list expr $condition]]} {
+                return
+            }
+            if {[clock milliseconds] >= $deadline} {
+                error "timeout waiting for $condition (focus=[focus], grab=[grab current .])"
+            }
+            after 5 [list set ::tmtest::wake 1]
+            vwait ::tmtest::wake
+        }
+    }
+    proc setup {} {
+        set ::calls {}
+        set ::selected no
+        set ::choice A
+        set ::pre 0
+        set ::closed {}
+        menu .m -tearoff no
+        .m add command -label Disabled -state disabled -command {error disabled}
+        .m add separator
+        .m add command -label Open -underline 0 -accelerator Ctrl+O -command {
+            lappend ::calls [list open [::ttkmenu::posted] [grab current .]]
+        }
+        .m add checkbutton -label Grid -variable ::selected -onvalue yes -offvalue no
+        .m add radiobutton -label Second -value B -variable ::choice
+        .m add cascade -label More -menu [menu .m.more -tearoff no -postcommand {
+            incr ::pre
+            .m.more delete 0 end
+            .m.more add command -label "Dynamic $::pre" -command {lappend ::calls child}
+        }]
+        entry .input
+        pack .input
+        wm geometry . 400x300+20+20
+        wm deiconify .
+        update
+        focus -force .input
+        await {[focus] eq ".input"}
+    }
+    proc show {args} {
+        ::ttkmenu::popup .m 100 110 -wait false {*}$args
+        set w [grab current .]
+        await {[winfo ismapped $w] && [focus] eq "$w.c"}
+        return $w
+    }
+    proc cleanup {} {
+        ::ttkmenu::unpost
+        destroy .m .input .other
+        update
+        if {[llength $::tmtest::errors]} {
+            set errors $::tmtest::errors
+            set ::tmtest::errors {}
+            error $errors
+        }
+    }
+    proc key {args} {
+        foreach key $args {
+            event generate [focus] <KeyPress-$key>
+            update
+        }
+    }
+    proc point {window row event} {
+        set c $window.c
+        lassign [$c bbox row$row] x y right bottom
+        set localY [expr {($y+$bottom)/2-int([$c canvasy 0])}]
+        event generate $c $event -x 15 -y $localY
+        update
+    }
+    proc close {menu reason} {
+        lappend ::closed $menu $reason
+    }
+}
+proc bgerror {message} {
+    lappend ::tmtest::errors $::errorInfo
+}
+
+test ttkmenu-model-1.1 {original stays unmapped and bindtags are restored} -setup {
+    ::tmtest::setup
+    set tags [bindtags .m]
+} -body {
+    set w [::tmtest::show]
+    set result [list [posted] [winfo ismapped .m] [winfo ismapped $w] [winfo class $w.c]]
+    unpost
+    unpost
+    lappend result [posted] [winfo exists $w] [expr {[bindtags .m] eq $tags}] [winfo exists .m]
+} -cleanup ::tmtest::cleanup -result {.m 0 1 Canvas {} 0 1 1}
+
+test ttkmenu-model-1.2 {dynamic root postcommand and refresh} -setup {
+    ::tmtest::setup
+    .m configure -postcommand {incr ::pre; .m entryconfigure 2 -state disabled}
+} -body {
+    ::tmtest::show
+    ::tmtest::key Down
+    set result [list [.m index active]]
+    .m entryconfigure 2 -state normal
+    refresh
+    ::tmtest::key Down
+    lappend result [.m index active] $::pre
+} -cleanup ::tmtest::cleanup -result {3 2 1}
+
+test ttkmenu-model-1.3 {checkbutton and radio state belongs to Tk} -setup {
+    ::tmtest::setup
+} -body {
+    ::tmtest::show
+    ::tmtest::key Down Down space
+    ::tmtest::show
+    ::tmtest::key End Up Return
+    list $::selected $::choice [posted]
+} -cleanup ::tmtest::cleanup -result {yes B {}}
+
+test ttkmenu-model-1.4 {tearoff rows are skipped without changing Tk indices} -setup {
+    ::tmtest::setup
+    .m configure -tearoff 1
+} -body {
+    ::tmtest::show
+    ::tmtest::key Home
+    list [.m index active] [.m entrycget active -label]
+} -cleanup ::tmtest::cleanup -result {3 Open}
+
+test ttkmenu-model-1.5 {open and close notify the model} -setup {
+    ::tmtest::setup
+    bind .m <<MenuSelect>> {lappend ::calls [.m index active]}
+    bind .m <<TtkmenuUnposted>> {lappend ::calls %d}
+} -body {
+    ::tmtest::show -onclose ::tmtest::close
+    ::tmtest::key Down Escape
+    list $::calls $::closed
+} -cleanup ::tmtest::cleanup -result {{2 {} cancel} {.m cancel}}
+
+test ttkmenu-model-1.6 {a never-posted cascade receives selection and clearing events} -setup {
+    ::tmtest::setup
+    bind .m.more <<MenuSelect>> {
+        lappend ::calls [list [%W index active] [winfo ismapped %W]]
+    }
+} -body {
+    ::tmtest::show
+    ::tmtest::key End Right Escape Escape
+    set ::calls
+} -cleanup ::tmtest::cleanup -result {{0 0} {{} 0}}
+
+test ttkmenu-model-1.7 {an empty menu receives the dismissal event before the callback} -setup {
+    ::tmtest::setup
+    menu .other -tearoff 0
+    bind .other <<TtkmenuUnposted>> {lappend ::closed %W %d [winfo ismapped %W]}
+} -body {
+    popup .other 40 40 -wait false -onclose ::tmtest::close
+    set ::closed
+} -cleanup ::tmtest::cleanup -result {.other empty 0 .other empty}
+
+test ttkmenu-keys-2.1 {arrow keys skip disabled entries and separators, wrap, and restore input} -setup {
+    ::tmtest::setup
+} -body {
+    ::tmtest::show
+    set result {}
+    foreach key {Down Up Down End Home} {
+        ::tmtest::key $key
+        lappend result [.m index active]
+    }
+    ::tmtest::key Return
+    ::tmtest::await {[focus] eq ".input"}
+    lappend result $::calls
+} -cleanup ::tmtest::cleanup -result {2 5 2 5 2 {{open {} {}}}}
+
+test ttkmenu-keys-2.2 {mnemonic and initial selection} -setup {
+    ::tmtest::setup
+} -body {
+    ::tmtest::show
+    ::tmtest::key g
+    set result [.m index active]
+    ::tmtest::key o
+    list $result $::calls
+} -cleanup ::tmtest::cleanup -result {3 {{open {} {}}}}
+
+test ttkmenu-cascade-3.1 {opening a submenu runs its own postcommand on each visit} -setup {
+    ::tmtest::setup
+} -body {
+    set w [::tmtest::show]
+    ::tmtest::key End Right
+    set result [list [winfo ismapped $w.sub] [.m.more index active] [.m.more entrycget 0 -label]]
+    ::tmtest::key Left
+    lappend result [winfo exists $w.sub] [.m index active]
+    ::tmtest::key Right Return
+    lappend result $::pre $::calls [posted]
+} -cleanup ::tmtest::cleanup -result {1 0 {Dynamic 1} 0 5 2 child {}}
+
+test ttkmenu-cascade-3.2 {clicking the child works under the root grab} -setup {
+    ::tmtest::setup
+} -body {
+    set w [::tmtest::show -delay 10]
+    ::tmtest::point $w 5 <Motion>
+    ::tmtest::await {[winfo exists $w.sub] && [winfo ismapped $w.sub]}
+    ::tmtest::point $w.sub 0 <ButtonPress-1>
+    ::tmtest::point $w.sub 0 <ButtonRelease-1>
+    list $::calls [posted]
+} -cleanup ::tmtest::cleanup -result {child {}}
+
+test ttkmenu-cascade-3.3 {closing cancels pending hover} -setup {
+    ::tmtest::setup
+} -body {
+    set w [::tmtest::show -delay 1000]
+    ::tmtest::point $w 5 <Motion>
+    unpost
+    list $::pre [winfo exists $w] [info class instances ::ttkmenu::private::Presenter]
+} -cleanup ::tmtest::cleanup -result {0 0 {}}
+
+test ttkmenu-mouse-4.1 {disabled entries remain visible and do not invoke} -setup {
+    ::tmtest::setup
+} -body {
+    set w [::tmtest::show]
+    ::tmtest::point $w 0 <ButtonPress-1>
+    ::tmtest::point $w 0 <ButtonRelease-1>
+    set result [list [posted] $::calls]
+    ::tmtest::point $w 2 <ButtonPress-1>
+    ::tmtest::point $w 2 <ButtonRelease-1>
+    lappend result [posted] $::calls
+} -cleanup ::tmtest::cleanup -result {.m {} {} {{open {} {}}}}
+
+test ttkmenu-mouse-4.2 {posting release ignored and outside press dismisses} -setup {
+    ::tmtest::setup
+} -body {
+    set w [::tmtest::show -onclose ::tmtest::close]
+    event generate $w.c <ButtonRelease-3> -x 0 -y 0
+    set result [posted]
+    event generate $w.c <ButtonPress-1> -x -30 -y -30
+    list $result [posted] $::closed
+} -cleanup ::tmtest::cleanup -result {.m {} {.m outside}}
+
+test ttkmenu-mouse-4.3 {leaving the menu clears a preview without dismissing} -setup {
+    ::tmtest::setup
+    set w [::tmtest::show]
+} -body {
+    ::tmtest::point $w 2 <Motion>
+    set before [.m index active]
+    event generate $w.c <Leave> -x -20 -y 10
+    list $before [expr {[.m index active] in {{} none}}] [posted]
+} -cleanup ::tmtest::cleanup -result {2 1 .m}
+
+test ttkmenu-layout-5.1 {a bounded popup scrolls and opens to the left at the right edge} -setup {
+    ::tmtest::setup
+    .m entryconfigure 2 -label [string repeat ab 60]
+} -body {
+    set w [::tmtest::show -bounds {0 0 330 90}]
+    ::tmtest::key End
+    set result [list [expr {[winfo height $w] <= 90}] [expr {[$w.c canvasy 0] > 0}]]
+    ::tmtest::key Right
+    lappend result [expr {[winfo rootx $w.sub]+[winfo width $w.sub] <= 330}]
+    ::tmtest::key Escape Home
+    lappend result [expr {[$w.c canvasy 0] == 0}]
+} -cleanup ::tmtest::cleanup -result {1 1 1 1}
+
+test ttkmenu-layout-5.2 {style maps set flat disabled and active colors, with image and accelerator} -setup {
+    ::tmtest::setup
+    set icon [image create photo -width 14 -height 12]
+    .m entryconfigure 2 -image $icon -compound left
+    ttk::style configure Test.TPopupMenu -background #333333 -bordercolor #555555
+    ttk::style map Test.TPopupMenu -foreground {disabled #999999 active #ffffff} -background {active #355577}
+} -body {
+    set w [::tmtest::show -style Test.TPopupMenu]
+    ::tmtest::key Down
+    set c $w.c
+    set colors {}
+    foreach id [concat [$c find withtag row0] [$c find withtag row2]] {
+        if {[$c type $id] in {text rectangle}} {
+            lappend colors [$c itemcget $id -fill]
+        }
+    }
+    list [$w cget -background] [expr {"#999999" in $colors}] [expr {"#355577" in $colors}] \
+            [expr {"#ffffff" in $colors}]
+} -cleanup {
+    ::tmtest::cleanup
+    image delete $icon
+} -result {{#555555} 1 1 1}
+
+test ttkmenu-lifetime-6.1 {model destruction releases the grab} -setup {
+    ::tmtest::setup
+} -body {
+    set w [::tmtest::show -onclose ::tmtest::close]
+    destroy .m
+    update
+    list [posted] [winfo exists $w] [grab current .] $::closed
+} -cleanup ::tmtest::cleanup -result {{} 0 {} {.m destroy}}
+
+test ttkmenu-lifetime-6.2 {dismissal restores an existing local grab} -setup {
+    ::tmtest::setup
+    grab set .input
+} -body {
+    ::tmtest::show
+    unpost
+    list [grab current .] [grab status .input]
+} -cleanup ::tmtest::cleanup -result {.input local}
+
+test ttkmenu-lifetime-6.3 {postcommand errors release all resources} -setup {
+    ::tmtest::setup
+    .m configure -postcommand {error failed}
+} -body {
+    set code [catch {popup .m 100 100 -wait false} message]
+    list $code $message [posted] [grab current .] [info class instances ::ttkmenu::private::Presenter]
+} -cleanup ::tmtest::cleanup -result {1 failed {} {} {}}
+
+test ttkmenu-lifetime-6.4 {empty menu and model deleted in postcommand} -setup {
+    ::tmtest::setup
+    menu .other -tearoff no
+} -body {
+    set result [list [popup .other 40 40 -wait false]]
+    .m configure -postcommand {destroy .m}
+    lappend result [popup .m 40 40 -wait false] [posted] [grab current .]
+} -cleanup ::tmtest::cleanup -result {{} {} {} {}}
+
+test ttkmenu-lifetime-6.5 {synchronous posting waits for dismissal} -setup {
+    ::tmtest::setup
+    set timer [after 60 ::ttkmenu::unpost]
+} -body {
+    list [popup .m 100 100 -wait yes] [posted]
+} -cleanup {
+    after cancel $timer
+    ::tmtest::cleanup
+} -result {.m {}}
+
+test ttkmenu-lifetime-6.6 {a command can open another popup} -setup {
+    ::tmtest::setup
+    .m entryconfigure 2 -command {::ttkmenu::popup .other 90 90 -wait no}
+    menu .other -tearoff no
+    .other add command -label Next
+} -body {
+    ::tmtest::show
+    ::tmtest::key Home Return
+    posted
+} -cleanup ::tmtest::cleanup -result .other
+
+test ttkmenu-lifetime-6.7 {failed redraw releases the grab and removes the popup} -setup {
+    ::tmtest::setup
+    set w [::tmtest::show -style Fault.TPopupMenu -onclose ::tmtest::close]
+} -body {
+    ttk::style configure Fault.TPopupMenu -bordercolor invalidColorName
+    list [catch {refresh}] [posted] [winfo exists $w] [grab current .] $::closed
+} -cleanup {
+    ttk::style configure Fault.TPopupMenu -bordercolor #555555
+    ::tmtest::cleanup
+} -result {1 {} 0 {} {.m error}}
+
+test ttkmenu-lifetime-6.8 {repeated cascades and dismissal leave no menu tags} -setup {
+    ::tmtest::setup
+    set tags [list [bindtags .m] [bindtags .m.more]]
+} -body {
+    for {set i 0} {$i < 5} {incr i} {
+        ::tmtest::show
+        ::tmtest::key End Right Escape Escape
+    }
+    list $::pre [expr {$tags eq [list [bindtags .m] [bindtags .m.more]]}] [posted] [grab current .]
+} -cleanup ::tmtest::cleanup -result {5 1 {} {}}
+
+test ttkmenu-input-7.1 {invalid parameters leave the current popup alone} -setup {
+    ::tmtest::setup
+} -body {
+    ::tmtest::show
+    list [catch {popup . 0 0}] [catch {popup .m 0 0 -delay -1}] [catch {popup .m 0 0 -wait bad}] \
+            [catch {popup .m 0 0 -bounds {10 20}}] [posted]
+} -cleanup ::tmtest::cleanup -result {1 1 1 1 .m}
+
+cleanupTests
+destroy .

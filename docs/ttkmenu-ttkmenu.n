@@ -1,0 +1,167 @@
+'\"
+'\" '\" Copyright (c) George Yashin
+'\"
+.TH "ttkmenu" 3tcl 0\&.1 "ttkmenu" "ttkmenu package"
+.SH NAME
+ttkmenu - Commands in namespace ttkmenu
+.SH SYNOPSIS
+\fBpopup\fP \fImenu x y ?-style name? ?-delay ms? ?-bounds rectangle? ?-wait mode? ?-onclose prefix?\fP
+.br
+\fBposted\fP
+.br
+\fBrefresh\fP
+.br
+\fBunpost\fP
+.br
+.SH TTKMENU
+.SH "QUICK START"
+.PP
+Create a regular Tk menu and pass it to \fIpopup\fP with root coordinates\&.
+.PP
+.RS 4n
+.nf
+package require ttkmenu
+menu \&.actions -tearoff 0
+\&.actions add command -label Refresh -command {puts Refresh}
+\&.actions add checkbutton -label Grid -variable ::gridVisible
+bind \&. <Button-3> {::ttkmenu::popup \&.actions %X %Y}
+.fi
+.RE
+.SH "OWNERSHIP AND LIFETIME"
+.PP
+The caller owns the menu, images, variables and commands\&. The presenter owns only the temporary
+windows, bindings and timers\&. One popup tree can be active in an interpreter\&. Opening a new one
+dismisses the previous tree\&. Use \fIposted\fP to query the root model and \fIunpost\fP to dismiss it\&.
+.SH APPEARANCE
+.PP
+Styles are looked up at posting time\&. Configure TPopupMenu or pass a derived style to \fIpopup\fP\&.
+Use \fIrefresh\fP to read changes made while the popup is open\&. A theme change refreshes the popup
+automatically\&. Style dimensions are Tk distances\&. The default padding and indicator sizes follow
+the menu font\&.
+.PP
+.RS 4n
+.nf
+┌─────────────────────┬────────────────────────────────┬─────────────────────────────────┐
+│ Style option        │ Default source                 │ Purpose                         │
+├─────────────────────┼────────────────────────────────┼─────────────────────────────────┤
+│ -background         │ TFrame background              │ Menu surface                    │
+│ -foreground         │ TLabel foreground              │ Ordinary labels and indicators  │
+│ -activebackground   │ Treeview selection background  │ Highlighted row                 │
+│ -activeforeground   │ Treeview selection foreground  │ Highlighted label and indicator │
+│ -disabledforeground │ Disabled TLabel foreground     │ Flat disabled text              │
+│ -bordercolor        │ TFrame border or disabled text │ One-pixel outer border          │
+│ -separatorcolor     │ Border color                   │ Horizontal separators           │
+│ -font               │ Menu font                      │ Label and accelerator font      │
+│ -xpadding           │ Font size                      │ Horizontal spacing              │
+│ -ypadding           │ Font size                      │ Vertical spacing                │
+└─────────────────────┴────────────────────────────────┴─────────────────────────────────┘
+.fi
+.RE
+.SH EVENTS
+.PP
+The original menu receives <<MenuSelect>> after its active index changes\&. Read it with
+$menu index active\&. Closing clears that index\&. The root receives <<TtkmenuUnposted>> after
+grab and focus restoration, before command invocation\&. A destroyed model cannot receive events\&.
+Use the close callback for guaranteed cleanup\&. The original menu stays unmapped, so bindings on
+its physical Map or Unmap events require adaptation\&.
+.SH NAVIGATION
+.PP
+Up and Down wrap over enabled rows\&. Home and End select the first and last available rows\&.
+Right opens a submenu\&. Left and Escape return to the parent, and Escape at the root dismisses
+the menu\&. Return and Space invoke the active row\&. Underlined mnemonics and initial letters
+support keyboard selection\&. Use the wheel or Page Up and Page Down in tall menus\&.
+.SH COMMANDS
+.PP
+.RS -4n
+\fBpopup\fR (::ttkmenu)
+.RE
+.PP
+Displays a themed view of an existing Tk menu\&.
+.RS 4n
+\fBpopup\fP \fImenu x y ?-style name? ?-delay ms? ?-bounds rectangle? ?-wait mode? ?-onclose prefix?\fP
+.br
+.RE
+.PP
+\fBParameters\fR
+.RS 4n
+.TP
+-bounds
+Optional work area as a list of left, top, width and height in pixels\&.
+.TP
+-delay
+Hover delay for cascading menus in milliseconds, default 200\&.
+.TP
+-onclose
+Command prefix called once with the root menu path and the dismissal reason\&.
+.TP
+-style
+Style to look up\&. Defaults to TPopupMenu\&.
+.TP
+-wait
+Boolean or auto\&. Auto waits on Windows and returns immediately elsewhere\&.
+.TP
+menu
+Tk menu pathname\&. The presenter never posts it natively\&.
+.TP
+x
+Horizontal root coordinate in pixels\&.
+.TP
+y
+Vertical root coordinate in pixels\&.
+.RE
+.PP
+\fBReturn value\fR
+.PP
+The root menu path, or the empty string for an empty menu\&.
+.PP
+.RS -4n
+\fBposted\fR (::ttkmenu)
+.RE
+.PP
+Queries the current popup\&.
+.RS 4n
+\fBposted\fP
+.br
+.RE
+.PP
+\fBReturn value\fR
+.PP
+Root menu pathname or an empty string\&.
+.PP
+.RS -4n
+\fBrefresh\fR (::ttkmenu)
+.RE
+.PP
+Rereads the visible model after external entry or variable changes\&. Closes cascades\&.
+The root postcommand runs only at posting time\&.
+.RS 4n
+\fBrefresh\fP
+.br
+.RE
+.PP
+\fBReturn value\fR
+.PP
+Nothing\&.
+.PP
+.RS -4n
+\fBunpost\fR (::ttkmenu)
+.RE
+.PP
+Dismisses the active popup and its cascades\&. Safe to call repeatedly\&.
+.RS 4n
+\fBunpost\fP
+.br
+.RE
+.PP
+\fBReturn value\fR
+.PP
+Nothing\&.
+
+
+.SH SEE ALSO
+ttkmenu(n) - package's main page
+.br
+.sp 1
+Public commands and classes documentation:
+.br
+ttkmenu-ttkmenu(n)

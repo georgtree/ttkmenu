@@ -1,0 +1,214 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Themed context menus for Tk 9 &mdash; ttkmenu  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/manual.css?v=00cdc845" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=7f41d439"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="ttkmenu" href="ttkmenu-ttkmenu.html" />
+    <link rel="prev" title="ttkmenu manual" href="index.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            ttkmenu
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Themed context menus for Tk 9</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#using-an-existing-menu">Using an existing menu</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#dark-theme-example">Dark theme example</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#integration">Integration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#scope">Scope</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#building-and-testing">Building and testing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#documentation">Documentation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#license">License</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="ttkmenu-ttkmenu.html">ttkmenu</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="ttkmenu-ttkmenu.html#quick-start">Quick start</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ttkmenu-ttkmenu.html#ownership-and-lifetime">Ownership and lifetime</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ttkmenu-ttkmenu.html#appearance">Appearance</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ttkmenu-ttkmenu.html#events">Events</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ttkmenu-ttkmenu.html#navigation">Navigation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ttkmenu-ttkmenu.html#commands">Commands</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="ttkmenu-ttkmenu.html#popup"><code class="docutils literal notranslate"><span class="pre">popup</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="ttkmenu-ttkmenu.html#posted"><code class="docutils literal notranslate"><span class="pre">posted</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="ttkmenu-ttkmenu.html#refresh"><code class="docutils literal notranslate"><span class="pre">refresh</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="ttkmenu-ttkmenu.html#unpost"><code class="docutils literal notranslate"><span class="pre">unpost</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="genindex.html">Index</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">ttkmenu</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Themed context menus for Tk 9</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="themed-context-menus-for-tk-9">
+<span id="r-themed-context-menus-for-tk-9"></span><span id="r-themed20context20menus20for20tk209"></span><h1>Themed context menus for Tk 9<a class="headerlink" href="#themed-context-menus-for-tk-9" title="Link to this heading"></a></h1>
+<p>ttkmenu 0.1 displays an existing Tk menu in a temporary canvas popup. The application keeps its menu commands, variables
+and submenus. The popup draws its own border, disabled text, indicators and arrows using colors from the current ttk
+theme. No compiled menu extension is required.</p>
+<section id="using-an-existing-menu">
+<span id="r-using-an-existing-menu"></span><span id="r-using20an20existing20menu"></span><h2>Using an existing menu<a class="headerlink" href="#using-an-existing-menu" title="Link to this heading"></a></h2>
+<p>Replace the call to <code class="docutils literal notranslate"><span class="pre">tk_popup</span></code> for the menus you want to theme. Pass root coordinates.</p>
+<div class="highlight-tcl notranslate"><div class="highlight"><pre><span></span><span class="nb">package</span><span class="w"> </span>require<span class="w"> </span>ttkmenu
+<span class="nv">menu</span><span class="w"> </span>.plotmenu<span class="w"> </span><span class="o">-</span>tearoff<span class="w"> </span><span class="mi">0</span>
+<span class="nv">.plotmenu</span><span class="w"> </span>add<span class="w"> </span>command<span class="w"> </span><span class="o">-</span>label<span class="w"> </span><span class="k">{</span><span class="nv">Reset</span><span class="w"> </span>view<span class="k">}</span><span class="w"> </span><span class="o">-</span>command<span class="w"> </span><span class="k">{</span><span class="nb">puts</span><span class="w"> </span>reset<span class="k">}</span>
+<span class="nv">.plotmenu</span><span class="w"> </span>add<span class="w"> </span>command<span class="w"> </span><span class="o">-</span>label<span class="w"> </span><span class="k">{</span><span class="nv">Compare</span><span class="w"> </span>pair<span class="k">}</span><span class="w"> </span><span class="o">-</span>state<span class="w"> </span>disabled
+<span class="nv">.plotmenu</span><span class="w"> </span>add<span class="w"> </span>separator
+<span class="nv">.plotmenu</span><span class="w"> </span>add<span class="w"> </span>checkbutton<span class="w"> </span><span class="o">-</span>label<span class="w"> </span>Grid<span class="w"> </span><span class="o">-</span>variable<span class="w"> </span><span class="o">::</span>gridVisible
+<span class="nv">bind</span><span class="w"> </span>.<span class="w"> </span><span class="o">&lt;</span>Button-3<span class="o">&gt;</span><span class="w"> </span><span class="k">{</span><span class="o">::</span><span class="nv">ttkmenu</span><span class="o">::</span>popup<span class="w"> </span>.plotmenu<span class="w"> </span><span class="o">%</span>X<span class="w"> </span><span class="o">%</span>Y<span class="k">}</span>
+</pre></div>
+</div>
+<p>Use the menu’s <code class="docutils literal notranslate"><span class="pre">-postcommand</span></code> to enable actions based on the current selection. Each submenu runs its own postcommand
+when opened. Changes to the model during display can be applied with <code class="docutils literal notranslate"><span class="pre">::ttkmenu::refresh</span></code>. This also closes any open
+submenus.</p>
+</section>
+<section id="dark-theme-example">
+<span id="r-dark-theme-example"></span><span id="r-dark20theme20example"></span><h2>Dark theme example<a class="headerlink" href="#dark-theme-example" title="Link to this heading"></a></h2>
+<p>Configure the style after selecting the application theme. Each theme keeps its own settings.</p>
+<div class="highlight-tcl notranslate"><div class="highlight"><pre><span></span><span class="nv">ttk</span><span class="o">::</span>style<span class="w"> </span>configure<span class="w"> </span>Plot.TPopupMenu<span class="w"> </span><span class="o">-</span>background<span class="w"> </span><span class="err">#</span><span class="mi">373737</span><span class="w"> </span><span class="o">-</span>foreground<span class="w"> </span><span class="err">#</span>ededed<span class="o">\</span>
+<span class="w">        </span><span class="nv">-disabledforeground</span><span class="w"> </span><span class="err">#</span><span class="mi">999999</span><span class="w"> </span><span class="o">-</span>bordercolor<span class="w"> </span><span class="err">#</span><span class="mi">606060</span><span class="w"> </span><span class="o">-</span>separatorcolor<span class="w"> </span><span class="err">#</span><span class="mi">535353</span><span class="o">\</span>
+<span class="w">        </span><span class="nv">-activebackground</span><span class="w"> </span><span class="err">#</span><span class="mi">356893</span><span class="w"> </span><span class="o">-</span>activeforeground<span class="w"> </span>white
+<span class="nv">bind</span><span class="w"> </span>.<span class="w"> </span><span class="o">&lt;</span>Button-3<span class="o">&gt;</span><span class="w"> </span><span class="k">{</span><span class="o">::</span><span class="nv">ttkmenu</span><span class="o">::</span>popup<span class="w"> </span>.plotmenu<span class="w"> </span><span class="o">%</span>X<span class="w"> </span><span class="o">%</span>Y<span class="w"> </span><span class="o">-</span>style<span class="w"> </span>Plot.TPopupMenu<span class="k">}</span>
+</pre></div>
+</div>
+</section>
+<section id="integration">
+<span id="r-integration"></span><h2>Integration<a class="headerlink" href="#integration" title="Link to this heading"></a></h2>
+<p>The model receives <code class="docutils literal notranslate"><span class="pre">&lt;&lt;MenuSelect&gt;&gt;</span></code> for hover previews. The popup releases its grab before invoking a command. For
+cleanup, replace bindings on the original menu’s <code class="docutils literal notranslate"><span class="pre">&lt;Unmap&gt;</span></code> with <code class="docutils literal notranslate"><span class="pre">&lt;&lt;TtkmenuUnposted&gt;&gt;</span></code> or supply an <code class="docutils literal notranslate"><span class="pre">-onclose</span></code> command
+prefix. The prefix receives the root menu path and a reason such as <code class="docutils literal notranslate"><span class="pre">invoke</span></code>, <code class="docutils literal notranslate"><span class="pre">cancel</span></code>, <code class="docutils literal notranslate"><span class="pre">outside</span></code>, <code class="docutils literal notranslate"><span class="pre">focus</span></code>, <code class="docutils literal notranslate"><span class="pre">replace</span></code>,
+<code class="docutils literal notranslate"><span class="pre">destroy</span></code>, <code class="docutils literal notranslate"><span class="pre">empty</span></code> or <code class="docutils literal notranslate"><span class="pre">error</span></code>. Cleanup runs before the selected command. Keep the menu alive until invocation completes.</p>
+<p>Pass <code class="docutils literal notranslate"><span class="pre">-wait</span> <span class="pre">false</span></code> for asynchronous posting on all platforms. The default waits on Windows.  To constrain placement to a
+particular monitor, supply its usable rectangle with <code class="docutils literal notranslate"><span class="pre">-bounds</span></code>.</p>
+</section>
+<section id="scope">
+<span id="r-scope"></span><h2>Scope<a class="headerlink" href="#scope" title="Link to this heading"></a></h2>
+<p>Version 0.1 supports single-column context menus, nested cascades, commands, separators, checkbuttons, radiobuttons,
+images, keyboard navigation and vertical scrolling. Accelerators are displayed as hints.  Bind the corresponding
+shortcuts in the application. Colors come from the popup style and images occupy a leading column. Tearoff handles are
+skipped.</p>
+<p>The presenter separates menu reading, measurement, drawing and interaction. A future menubar could reuse the same popup
+tree and add heading navigation. This version does not implement a menubar, native menu accessibility or full
+compatibility with every Tk menu option.</p>
+</section>
+<section id="building-and-testing">
+<span id="r-building-and-testing"></span><span id="r-building20and20testing"></span><h2>Building and testing<a class="headerlink" href="#building-and-testing" title="Link to this heading"></a></h2>
+<p>Install Tcl and Tk 9, the argparse package and Tcllib. Run the following commands from the source directory
+with a display available for the tests. Set TCLLIBPATH if dependencies are installed outside the Tcl package search
+path.</p>
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span><span class="nv">prefix</span><span class="o">=</span>/path/to/tcltk
+./configure<span class="w"> </span>--prefix<span class="o">=</span><span class="s2">"</span><span class="nv">$prefix</span><span class="s2">"</span><span class="w"> </span>--with-tcl<span class="o">=</span><span class="s2">"</span><span class="nv">$prefix</span><span class="s2">/lib"</span><span class="w"> </span>--with-tk<span class="o">=</span><span class="s2">"</span><span class="nv">$prefix</span><span class="s2">/lib"</span>
+make
+make<span class="w"> </span><span class="nb">test</span>
+make<span class="w"> </span>shell<span class="w"> </span><span class="nv">SCRIPT</span><span class="o">=</span>examples/waveforms.tcl
+make<span class="w"> </span>install
+</pre></div>
+</div>
+<p>In the example, Ctrl-click a curve to toggle its selection and right-click the plot to open the menu. Compare pair
+requires exactly two curves. Switch the palette with the Dark palette entry.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">dist-zip</span></code> to create a ZIP containing the installed directory tree. Extract it under the Tcl installation
+prefix. Dependencies are installed separately. For a Visual Studio build, run <code class="docutils literal notranslate"><span class="pre">nmake</span> <span class="pre">/f</span> <span class="pre">makefile.vc</span> <span class="pre">INSTALLDIR=C:\Tcl</span>
+<span class="pre">test</span></code> from the win directory with Tcl 9.1.</p>
+</section>
+<section id="documentation">
+<span id="r-documentation"></span><h2>Documentation<a class="headerlink" href="#documentation" title="Link to this heading"></a></h2>
+<p>The source archive includes HTML and nroff manuals. Open <code class="docutils literal notranslate"><span class="pre">docs/index.html</span></code> for the overview and command reference. To
+regenerate them, use <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">doc</span></code> with the georgtree Ruff fork, Tcllib, Sphinx and sphinx-rtd-theme available. Generation
+loads Tk and needs a display. The README supplies the overview. The namespace preamble and public command comments in
+<code class="docutils literal notranslate"><span class="pre">ttkmenu.tcl</span></code> supply the reference.</p>
+</section>
+<section id="license">
+<span id="r-license"></span><h2>License<a class="headerlink" href="#license" title="Link to this heading"></a></h2>
+<p>Distributed under the MIT license. See LICENSE.txt.</p>
+<hr class="docutils" />
+<p class="centered">
+<strong>Copyright (c) George Yashin</strong></p></section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="index.html" class="btn btn-neutral float-left" title="ttkmenu manual" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="ttkmenu-ttkmenu.html" class="btn btn-neutral float-right" title="ttkmenu" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright George Yashin.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
