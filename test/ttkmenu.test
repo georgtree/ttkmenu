@@ -214,6 +214,41 @@ test ttkmenu-cascade-3.3 {closing cancels pending hover} -setup {
     list $::pre [winfo exists $w] [info class instances ::ttkmenu::private::Presenter]
 } -cleanup ::tmtest::cleanup -result {0 0 {}}
 
+test ttkmenu-cascade-3.4 {moving inside a sibling keeps a single switch deadline and skips the initial delay} -setup {
+    ::tmtest::setup
+    .m add cascade -label Other -menu [menu .m.other -tearoff 0 -postcommand {incr ::pre}]
+    .m.other add command -label Second
+    set w [::tmtest::show -delay 1000]
+    ::tmtest::key End Right
+} -body {
+    set ns [info object namespace $::ttkmenu::Session]
+    lassign [$w.c bbox row5] x y r b
+    set y [expr {[winfo rooty $w.c]+($y+$b)/2}]
+    namespace eval $ns [list my Pointer motion [expr {[winfo rootx $w.c]+12}] $y]
+    set timer [set ${ns}::SwitchTimer]
+    namespace eval $ns [list my Pointer motion [expr {[winfo rootx $w.c]+15}] $y]
+    set stable [expr {$timer ne {} && $timer eq [set ${ns}::SwitchTimer]}]
+    # Fire the pending callback directly so a slow CI runner cannot affect the assertion.
+    set script [lindex [after info $timer] 0]
+    after cancel $timer
+    uplevel #0 $script
+    list $stable [.m index active] $::pre [winfo exists $w.sub] [set ${ns}::Timer] $::calls
+} -cleanup ::tmtest::cleanup -result {1 5 2 1 {} {}}
+
+test ttkmenu-cascade-3.5 {crossing a sibling into the existing child cancels the switch} -setup {
+    ::tmtest::setup
+    .m add cascade -label Other -menu [menu .m.other -tearoff 0]
+    .m.other add command -label Second
+    set w [::tmtest::show]
+    ::tmtest::key End Right
+} -body {
+    lassign [$w.c bbox row5] x y r b
+    set ns [info object namespace $::ttkmenu::Session]
+    namespace eval $ns [list my Pointer motion [expr {[winfo rootx $w.c]+15}] [expr {[winfo rooty $w.c]+($y+$b)/2}]]
+    namespace eval $ns [list my Pointer motion [expr {[winfo rootx $w.sub.c]+15}] [expr {[winfo rooty $w.sub.c]+5}]]
+    list [.m index active] [.m.other index active] [set ${ns}::SwitchTimer] $::pre
+} -cleanup ::tmtest::cleanup -result {6 0 {} 0}
+
 test ttkmenu-mouse-4.1 {disabled entries remain visible and do not invoke} -setup {
     ::tmtest::setup
 } -body {
@@ -281,6 +316,32 @@ test ttkmenu-layout-5.2 {style maps set flat disabled and active colors, with im
     ::tmtest::cleanup
     image delete $icon
 } -result {{#555555} 1 1 1}
+
+test ttkmenu-layout-5.3 {popup flips around its anchor at right and bottom work-area edges} -setup {
+    ::tmtest::setup
+} -body {
+    popup .m 730 530 -wait false -bounds {80 60 680 500}
+    update
+    set w [grab current .]
+    list [expr {[winfo rootx $w]+[winfo width $w] == 730}] \
+            [expr {[winfo rooty $w]+[winfo height $w] == 530}]
+} -cleanup ::tmtest::cleanup -result {1 1}
+
+test ttkmenu-layout-5.4 {a cascade opened left continues left instead of hiding its ancestor} -setup {
+    ::tmtest::setup
+    .m delete 0 end
+    .m add cascade -label {A long heading for the parent} -menu .m.more
+    .m.more configure -postcommand {}
+    .m.more add cascade -label More -menu [menu .m.more.deep -tearoff 0]
+    .m.more.deep add command -label Go
+} -body {
+    popup .m 895 100 -wait false -bounds {0 0 900 500}
+    update
+    set w [grab current .]
+    ::tmtest::key Home Right Right
+    list [expr {[winfo rootx $w.sub]+[winfo width $w.sub] <= [winfo rootx $w]}] \
+            [expr {[winfo rootx $w.sub.sub]+[winfo width $w.sub.sub] <= [winfo rootx $w.sub]}]
+} -cleanup ::tmtest::cleanup -result {1 1}
 
 test ttkmenu-lifetime-6.1 {model destruction releases the grab} -setup {
     ::tmtest::setup
@@ -605,6 +666,25 @@ test ttkmenu-bar-8.17 {Alt mnemonic switches an open dropdown and F10 dismisses 
     ::tmtest::key F10
     lappend result [posted] [focus]
 } -cleanup ::tmtest::clearBar -result {.main.edit 1 0 {} .input}
+
+test ttkmenu-bar-8.18 {bounded tall dropdown scrolls above a low bar without covering it} -setup {
+    ::tmtest::bar
+    wm geometry . 400x240+50+300
+    ::tmtest::await {[winfo rooty .bar] >= 250}
+    set top [winfo rooty .bar]
+    set area [list 0 [expr {$top-140}] 600 [expr {160+[winfo height .bar]}]]
+    .bar configure -bounds $area
+    for {set i 0} {$i < 20} {incr i} {
+        .m add command -label "Action $i"
+    }
+} -body {
+    .bar post File
+    update
+    set w [grab current .]
+    ::tmtest::key End
+    list [expr {[winfo rooty $w]+[winfo height $w] == $top}] [expr {[winfo height $w] <= 140}] \
+            [expr {[$w.c canvasy 0] > 0}] [catch {.bar configure -bounds {1 2 3}}] [posted]
+} -cleanup ::tmtest::clearBar -result {1 1 1 1 .m}
 
 cleanupTests
 destroy .

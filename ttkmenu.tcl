@@ -103,6 +103,25 @@ namespace eval ::ttkmenu {
         contains the focused widget. Creation order breaks ties. Set `-keyboard false` to opt an
         embedded bar out of toplevel shortcuts. Mouse access and dropdown navigation still work.
 
+        ## Popup placement and hover timing
+
+        Context menus open to the left or above the posting point when the usual direction would
+        cross an edge and the opposite side fits. Cascades continue in the same direction as the
+        parent until they need to change sides. A tall menubar dropdown scrolls on the side with
+        more space, leaving its heading accessible.
+
+        Both [popup] and [menubar] accept `-bounds {left top width height}` in root pixels. An explicit
+        rectangle takes priority. Empty bounds select the monitor at the posting point or heading.
+        Windows can use the optional TWAPI package `twapi_ui` to exclude the taskbar. Without it, Tk
+        supplies primary screen bounds or the virtual desktop for points outside the primary screen.
+        On X11, the optional `xrandr` utility supplies monitor rectangles cached for five seconds.
+        Otherwise Tk supplies the virtual desktop. Use explicit bounds to exclude desktop panels.
+
+        The first submenu opens after `-delay` milliseconds (default 120). Once a submenu is open,
+        hovering over a sibling switches branches after at most 50 ms of scheduled delay. Motion
+        within the row keeps the original deadline. Entering the current child cancels the switch.
+        Use `-delay 0` for immediate hover opening on the next event loop turn.
+
         ## Events
         The original dropdown or context menu receives `<<MenuSelect>>` after its active index changes.
         Read it with `$menu index active`. Closing clears that index. On final dismissal the root receives
@@ -129,7 +148,7 @@ proc ::ttkmenu::popup {args} {
     #  x - Horizontal root coordinate in pixels.
     #  y - Vertical root coordinate in pixels.
     #  -style - Style to look up. Defaults to TPopupMenu.
-    #  -delay - Hover delay for cascading menus in milliseconds, default 200.
+    #  -delay - Hover delay for cascading menus in milliseconds, default 120.
     #  -bounds - Optional work area as a list of left, top, width and height in pixels.
     #  -wait - Boolean or auto. Auto waits on Windows and returns immediately elsewhere.
     #  -onclose - Command prefix called once with the root menu path and the dismissal reason.
@@ -140,7 +159,7 @@ proc ::ttkmenu::popup {args} {
         {x -type integer -help {Root X coordinate}}
         {y -type integer -help {Root Y coordinate}}
         {-style= -default TPopupMenu -help {Menu style name}}
-        {-delay= -type integer -default 200 -help {Cascade delay in milliseconds}}
+        {-delay= -type integer -default 120 -help {Cascade delay in milliseconds}}
         {-bounds= -default {} -help {Work area as left top width height}}
         {-wait= -default auto -help {Wait for dismissal: auto or boolean}}
         {-onclose= -default {} -help {Command prefix receiving menu and reason}}
@@ -159,17 +178,81 @@ proc ::ttkmenu::popup {args} {
     return [::ttkmenu::private::Post $menu $x $y $style $delay $bounds $wait $onclose {}]
 }
 
-proc ::ttkmenu::private::Post {menu x y style delay bounds wait onclose bar} {
-    # Share session ownership between context menus and dropdowns.
-    variable ::ttkmenu::Session
-    variable ::ttkmenu::Serial
+proc ::ttkmenu::private::CheckBounds {bounds} {
+    # Validate explicit work areas before changing any open session.
     if {![llength $bounds]} {
-        set bounds [list [winfo vrootx $menu] [winfo vrooty $menu] [winfo vrootwidth $menu] [winfo vrootheight $menu]]
+        return
     }
     if {[llength $bounds] != 4 || ![string is integer -strict [lindex $bounds 0]] ||\
                 ![string is integer -strict [lindex $bounds 1]] || ![string is integer -strict [lindex $bounds 2]] ||\
                 ![string is integer -strict [lindex $bounds 3]] || [lindex $bounds 2] < 8 || [lindex $bounds 3] < 8} {
         return -code error "-bounds requires integer left top width height with both dimensions at least 8"
+    }
+}
+
+proc ::ttkmenu::private::WorkArea {menu x y bounds} {
+    # Resolve the posting monitor once per root. Cascades stay on the same monitor.
+    if {[llength $bounds]} {
+        CheckBounds $bounds
+        return $bounds
+    }
+    set desktop [list [winfo vrootx $menu] [winfo vrooty $menu] [winfo vrootwidth $menu] [winfo vrootheight $menu]]
+    switch -- [tk windowingsystem] {
+        win32 {
+            # Tk's virtual root spans all monitors. TWAPI supplies the taskbar-free rectangle.
+            variable TriedTwapi
+            if {![info exists TriedTwapi]} {
+                set TriedTwapi 1
+                catch {package require twapi_ui}
+            }
+            if {[llength [info commands ::twapi::get_display_monitor_from_point]] && ![catch {
+                set monitor [::twapi::get_display_monitor_from_point $x $y -default nearest]
+                lassign [dict get [::twapi::get_display_monitor_info $monitor] -workarea] l t r b
+                set area [list $l $t [expr {$r-$l}] [expr {$b-$t}]]
+                CheckBounds $area
+            }]} {
+                return $area
+            }
+            set width [winfo screenwidth $menu]
+            set height [winfo screenheight $menu]
+            if {$x >= 0 && $x < $width && $y >= 0 && $y < $height} {
+                return [list 0 0 $width $height]
+            }
+        }
+        x11 {
+            # Cache RandR results across heading changes. The utility is optional.
+            variable Screens
+            set display [winfo screen $menu]
+            set now [clock milliseconds]
+            if {![info exists Screens($display)] || $now >= [lindex $Screens($display) 0]} {
+                set monitors {}
+                if {![catch {exec xrandr --display $display --listactivemonitors} output]} {
+                    foreach line [split $output \n] {
+                        if {[regexp {([0-9]+)/[0-9]+x([0-9]+)/[0-9]+([+-][0-9]+)([+-][0-9]+)} $line -> w h l t]
+                                && $w >= 8 && $h >= 8} {
+                            lappend monitors [list [expr {int($l)}] [expr {int($t)}] $w $h]
+                        }
+                    }
+                }
+                set Screens($display) [list [expr {$now+5000}] $monitors]
+            }
+            foreach area [lindex $Screens($display) 1] {
+                lassign $area l t w h
+                if {$x >= $l && $x < $l+$w && $y >= $t && $y < $t+$h} {
+                    return $area
+                }
+            }
+        }
+    }
+    return $desktop
+}
+
+proc ::ttkmenu::private::Post {menu x y style delay bounds wait onclose bar} {
+    # Share session ownership between context menus and dropdowns.
+    variable ::ttkmenu::Session
+    variable ::ttkmenu::Serial
+    if {$bar eq {}} {
+        set bounds [WorkArea $menu $x $y $bounds]
     }
     llength $onclose
     if {$Session ne {}} {
@@ -455,7 +538,7 @@ proc ::ttkmenu::private::PaintRow {view number} {
 
 oo::class create ::ttkmenu::private::Presenter {
     variable Root Window Style Delay Bounds OnClose Stack Tag Timer RefreshTimer Previous Focus GrabMode Closing
-    variable Origin Armed SwitchTimer Bar
+    variable Origin Armed SwitchTimer SwitchTarget Bar
 
     constructor {menu window style delay bounds onclose bar} {
         set Bar $bar
@@ -474,6 +557,7 @@ oo::class create ::ttkmenu::private::Presenter {
         set Closing 0
         set Armed 0
         set SwitchTimer {}
+        set SwitchTarget {}
     }
 
     method root {} {
@@ -486,7 +570,7 @@ oo::class create ::ttkmenu::private::Presenter {
         return $Bar
     }
 
-    method change {menu x y} {
+    method change {menu x y bounds} {
         # Keep the root surface, grab and original focus while switching headings.
         after cancel $RefreshTimer
         set RefreshTimer {}
@@ -494,6 +578,7 @@ oo::class create ::ttkmenu::private::Presenter {
         if {$Closing} {
             return
         }
+        set Bounds $bounds
         set old $Root
         set Root $menu
         if {[winfo exists $old]} {
@@ -664,16 +749,47 @@ oo::class create ::ttkmenu::private::Presenter {
         set width [dict get $view width]
         set height [dict get $view height]
         lassign $Bounds left top bw bh
-        if {!$depth && $Bar ne {} && $y+$height+2 > $top+$bh} {
-            set above [expr {[$Bar top]-$height-2}]
-            if {$above >= $top} {
-                set y $above
+        set right [expr {$left+$bw}]
+        set bottom [expr {$top+$bh}]
+        set direction right
+        if {$depth} {
+            # Continue in the parent's direction until the opposite side offers more room.
+            set parent [lindex $Stack end]
+            set direction [dict get $parent direction]
+            set parentX [winfo rootx [dict get $parent window]]
+            set roomLeft [expr {$parentX-$left}]
+            set roomRight [expr {$right-$x}]
+            if {$direction eq {right} && $width+2 > $roomRight && $roomLeft > $roomRight} {
+                set direction left
+            } elseif {$direction eq {left} && $width+2 > $roomLeft && $roomRight > $roomLeft} {
+                set direction right
+            }
+            if {$direction eq {left}} {
+                set x [expr {$parentX-$width-2}]
+            }
+        } elseif {$Bar ne {}} {
+            # A tall dropdown must scroll on the larger side without covering its heading.
+            set above [expr {[$Bar top]-$top}]
+            set below [expr {$bottom-$y}]
+            set upward [expr {$height+2 > $below && $above > $below}]
+            set room [expr {$upward ? $above : $below}]
+            if {$room >= 8} {
+                set height [expr {min($height,$room-2)}]
+                dict set view height $height
+            }
+            if {$upward} {
+                set y [expr {[$Bar top]-$height-2}]
+            }
+        } else {
+            # Prefer the opposite side of the pointer to sliding the menu under it.
+            if {$x+$width+2 > $right && $x-$width-2 >= $left} {
+                incr x [expr {-$width-2}]
+            }
+            if {$y+$height+2 > $bottom && $y-$height-2 >= $top} {
+                incr y [expr {-$height-2}]
             }
         }
-        if {$depth && $x+$width+2 > $left+$bw} {
-            set parent [dict get [lindex $Stack end] window]
-            set x [expr {[winfo rootx $parent]-$width-2}]
-        }
+        dict set view direction $direction
         set x [expr {max($left,min($x,$left+$bw-$width-2))}]
         set y [expr {max($top,min($y,$top+$bh-$height-2))}]
         if {![winfo exists $window]} {
@@ -911,9 +1027,14 @@ oo::class create ::ttkmenu::private::Presenter {
         if {$action eq {press} || abs($x-[lindex $Origin 0])+abs($y-[lindex $Origin 1]) > 4} {
             set Armed 1
         }
-        after cancel $SwitchTimer
-        set SwitchTimer {}
         lassign [my Hit $x $y] depth number
+        if {$SwitchTimer ne {}} {
+            if {$action eq {motion} && $SwitchTarget eq [list $depth $number]} {
+                return
+            }
+            after cancel $SwitchTimer
+            set SwitchTimer {}
+        }
         if {$depth < 0} {
             if {$Bar ne {} && [$Bar pointer $action $x $y]} {
                 return
@@ -930,8 +1051,12 @@ oo::class create ::ttkmenu::private::Presenter {
         }
         set view [lindex $Stack $depth]
         if {$action eq {motion} && $depth+1 < [llength $Stack] && [dict get $view active] != $number} {
-            # Allow diagonal travel across adjacent entries into an open child.
-            set SwitchTimer [after 160 [namespace code [list my Pointer settle $x $y]]]
+            # Allow a short diagonal crossing into the existing child. Moving within the
+            # same row keeps the original deadline. Do not pay the opening delay twice.
+            after cancel $Timer
+            set Timer {}
+            set SwitchTarget [list $depth $number]
+            set SwitchTimer [after [expr {min(50,$Delay)}] [namespace code [list my Switch $depth $number]]]
             return
         }
         set row [lindex [dict get $view rows] $number]
@@ -944,6 +1069,15 @@ oo::class create ::ttkmenu::private::Presenter {
             my Invoke $depth $number 0
         } elseif {[dict get $row type] eq {cascade} && $depth+1 == [llength $Stack] && $Timer eq {}} {
             set Timer [after $Delay [namespace code [list my Cascade $depth $number 0]]]
+        }
+    }
+
+    method Switch {depth number} {
+        # Replace the open branch directly once the pointer settles on a sibling.
+        set SwitchTimer {}
+        my Select $depth $number
+        if {!$Closing && $number >= 0} {
+            my Cascade $depth $number 0
         }
     }
 
@@ -1022,6 +1156,7 @@ oo::class create ::ttkmenu::private::Presenter {
         # Route navigation and mnemonic input to the deepest open model.
         after cancel $Timer
         after cancel $SwitchTimer
+        set SwitchTimer {}
         set Timer {}
         if {![llength $Stack]} {
             return
@@ -1121,10 +1256,11 @@ proc ::ttkmenu::menubar {path args} {
     #  -menu - Required Tk menu containing the headings.
     #  -style - Heading style, default TMenubar.
     #  -popupstyle - Dropdown style, default TPopupMenu.
+    #  -bounds - Optional work area as left, top, width and height in pixels.
     #  -keyboard - Handle F10 and Alt mnemonics in this toplevel, default true.
-    #  -delay - Nested cascade hover delay in milliseconds, default 200.
+    #  -delay - Nested cascade hover delay in milliseconds, default 120.
     # Returns: The new widget pathname.
-    # Synopsis: path -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-delay ms?
+    # Synopsis: path -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-delay ms? ?-bounds rectangle?
     if {[winfo exists $path] || [namespace which -command ::$path] ne {}} {
         return -code error "window or command \"$path\" already exists"
     }
@@ -1202,7 +1338,7 @@ oo::class create ::ttkmenu::private::Menubar {
         set Previous {}
         set Rows {}
         set Tag TtkmenuBar[namespace tail [self]]
-        set Options [dict create -menu {} -style TMenubar -popupstyle TPopupMenu -keyboard 1 -delay 200]
+        set Options [dict create -menu {} -style TMenubar -popupstyle TPopupMenu -keyboard 1 -delay 120 -bounds {}]
         canvas $W -borderwidth 0 -highlightthickness 0 -takefocus 0 -width 1 -height 1
         set Top [winfo toplevel $W]
         set Canvas [namespace current]::surface
@@ -1366,6 +1502,7 @@ oo::class create ::ttkmenu::private::Menubar {
         if {![string is boolean -strict [dict get $next -keyboard]]} {
             return -code error {-keyboard must be boolean}
         }
+        ::ttkmenu::private::CheckBounds [dict get $next -bounds]
         set delay [dict get $next -delay]
         if {![string is integer -strict $delay] || $delay < 0} {
             return -code error {-delay must be a nonnegative integer}
@@ -1526,13 +1663,15 @@ oo::class create ::ttkmenu::private::Menubar {
         my Restore
         set x [expr {[winfo rootx $W]+[dict get $Rows $i x]}]
         set y [expr {[my top]+[winfo height $W]}]
+        set center [expr {$x+[dict get $Rows $i width]/2}]
+        set bounds [::ttkmenu::private::WorkArea $menu $center [my top] [my cget -bounds]]
         set Active $i
         set Selected $i
         my Draw
         if {[my Owns]} {
-            $::ttkmenu::Session change $child $x $y
+            $::ttkmenu::Session change $child $x $y $bounds
         } else {
-            ::ttkmenu::private::Post $child $x $y [my cget -popupstyle] [my cget -delay] {} 0 {} [self]
+            ::ttkmenu::private::Post $child $x $y [my cget -popupstyle] [my cget -delay] $bounds 0 {} [self]
         }
         if {$keyboard && [winfo exists $W] && [my Owns]} {
             $::ttkmenu::Session first

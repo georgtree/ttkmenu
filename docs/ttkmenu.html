@@ -65,6 +65,7 @@
 <li class="toctree-l3"><a class="reference internal" href="ttkmenu-ttkmenu.html#heading-navigation">Heading navigation</a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="ttkmenu-ttkmenu.html#popup-placement-and-hover-timing">Popup placement and hover timing</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ttkmenu-ttkmenu.html#events">Events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ttkmenu-ttkmenu.html#navigation">Navigation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ttkmenu-ttkmenu.html#commands">Commands</a><ul>
@@ -156,7 +157,11 @@ cleanup, replace bindings on the original menu’s <code class="docutils literal
 prefix. The prefix receives the root menu path and a reason such as <code class="docutils literal notranslate"><span class="pre">invoke</span></code>, <code class="docutils literal notranslate"><span class="pre">cancel</span></code>, <code class="docutils literal notranslate"><span class="pre">outside</span></code>, <code class="docutils literal notranslate"><span class="pre">focus</span></code>, <code class="docutils literal notranslate"><span class="pre">replace</span></code>,
 <code class="docutils literal notranslate"><span class="pre">destroy</span></code>, <code class="docutils literal notranslate"><span class="pre">empty</span></code> or <code class="docutils literal notranslate"><span class="pre">error</span></code>. Cleanup runs before the selected command. Keep the menu alive until invocation completes.</p>
 <p>Pass <code class="docutils literal notranslate"><span class="pre">-wait</span> <span class="pre">false</span></code> for asynchronous posting on all platforms. The default waits on Windows.  To constrain placement to a
-particular monitor, supply its usable rectangle with <code class="docutils literal notranslate"><span class="pre">-bounds</span></code>.</p>
+particular monitor, supply its usable rectangle with <code class="docutils literal notranslate"><span class="pre">-bounds</span> <span class="pre">{left</span> <span class="pre">top</span> <span class="pre">width</span> <span class="pre">height}</span></code> on either
+the popup or the menubar. Automatic detection uses TWAPI’s optional <code class="docutils literal notranslate"><span class="pre">twapi_ui</span></code> on Windows and
+<code class="docutils literal notranslate"><span class="pre">xrandr</span></code> on X11 when available. Both fall back to Tk screen information.</p>
+<p>The default hover delay is 120 ms. Switching between open branches uses a single delay capped
+at 50 ms. Use <code class="docutils literal notranslate"><span class="pre">-delay</span> <span class="pre">0</span></code> to remove the intentional delay for both actions.</p>
 </section>
 <section id="scope">
 <span id="r-scope"></span><h2>Scope<a class="headerlink" href="#scope" title="Link to this heading"></a></h2>

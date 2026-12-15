@@ -64,6 +64,7 @@
 <li class="toctree-l3"><a class="reference internal" href="#heading-navigation">Heading navigation</a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="#popup-placement-and-hover-timing">Popup placement and hover timing</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#events">Events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#navigation">Navigation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#commands">Commands</a><ul>
@@ -267,6 +268,23 @@ contains the focused widget. Creation order breaks ties. Set <code class="docuti
 embedded bar out of toplevel shortcuts. Mouse access and dropdown navigation still work.</p>
 </section>
 </section>
+<section id="popup-placement-and-hover-timing">
+<span id="r-ttkmenu-popup-placement-and-hover-timing"></span><span id="r-3a3attkmenuqzpopup20placement20and20hover20timing"></span><h2>Popup placement and hover timing<a class="headerlink" href="#popup-placement-and-hover-timing" title="Link to this heading"></a></h2>
+<p>Context menus open to the left or above the posting point when the usual direction would
+cross an edge and the opposite side fits. Cascades continue in the same direction as the
+parent until they need to change sides. A tall menubar dropdown scrolls on the side with
+more space, leaving its heading accessible.</p>
+<p>Both <a class="reference internal" href="#r-symbolqz3a3attkmenu3a3apopup"><span class="std std-ref">popup</span></a> and <a class="reference internal" href="#r-symbolqz3a3attkmenu3a3amenubar"><span class="std std-ref">menubar</span></a> accept <code class="docutils literal notranslate"><span class="pre">-bounds</span> <span class="pre">{left</span> <span class="pre">top</span> <span class="pre">width</span> <span class="pre">height}</span></code> in root pixels. An explicit
+rectangle takes priority. Empty bounds select the monitor at the posting point or heading.
+Windows can use the optional TWAPI package <code class="docutils literal notranslate"><span class="pre">twapi_ui</span></code> to exclude the taskbar. Without it, Tk
+supplies primary screen bounds or the virtual desktop for points outside the primary screen.
+On X11, the optional <code class="docutils literal notranslate"><span class="pre">xrandr</span></code> utility supplies monitor rectangles cached for five seconds.
+Otherwise Tk supplies the virtual desktop. Use explicit bounds to exclude desktop panels.</p>
+<p>The first submenu opens after <code class="docutils literal notranslate"><span class="pre">-delay</span></code> milliseconds (default 120). Once a submenu is open,
+hovering over a sibling switches branches after at most 50 ms of scheduled delay. Motion
+within the row keeps the original deadline. Entering the current child cancels the switch.
+Use <code class="docutils literal notranslate"><span class="pre">-delay</span> <span class="pre">0</span></code> for immediate hover opening on the next event loop turn.</p>
+</section>
 <section id="events">
 <span id="r-ttkmenu-events"></span><span id="r-3a3attkmenuqzevents"></span><h2>Events<a class="headerlink" href="#events" title="Link to this heading"></a></h2>
 <p>The original dropdown or context menu receives <code class="docutils literal notranslate"><span class="pre">&lt;&lt;MenuSelect&gt;&gt;</span></code> after its active index changes.
@@ -288,26 +306,29 @@ support keyboard selection. Use the wheel or Page Up and Page Down in tall menus
 <section id="menubar">
 <span id="r-symbolqz3a3attkmenu3a3amenubar"></span><span id="index-1"></span><span id="index-0"></span><h3><code class="docutils literal notranslate"><span class="pre">menubar</span></code><a class="headerlink" href="#menubar" title="Link to this heading"></a></h3>
 <p>Creates a horizontal menubar backed by an existing Tk menu.</p>
-<pre class="literal-block"><strong>menubar</strong> <em>path -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-delay ms?</em></pre>
+<pre class="literal-block"><strong>menubar</strong> <em>path -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-delay ms? ?-bounds rectangle?</em></pre>
 <p class="rubric">Parameters</p>
 <dl class="field-list simple">
 <dt class="field-odd"><code class="docutils literal notranslate"><span class="pre">path</span></code><span class="colon">:</span></dt>
 <dd class="field-odd"><p>Widget pathname to create.</p>
 </dd>
-<dt class="field-even"><code class="docutils literal notranslate"><span class="pre">-delay</span></code><span class="colon">:</span></dt>
-<dd class="field-even"><p>Nested cascade hover delay in milliseconds, default 200.</p>
+<dt class="field-even"><code class="docutils literal notranslate"><span class="pre">-bounds</span></code><span class="colon">:</span></dt>
+<dd class="field-even"><p>Optional work area as left, top, width and height in pixels.</p>
 </dd>
-<dt class="field-odd"><code class="docutils literal notranslate"><span class="pre">-keyboard</span></code><span class="colon">:</span></dt>
-<dd class="field-odd"><p>Handle F10 and Alt mnemonics in this toplevel, default true.</p>
+<dt class="field-odd"><code class="docutils literal notranslate"><span class="pre">-delay</span></code><span class="colon">:</span></dt>
+<dd class="field-odd"><p>Nested cascade hover delay in milliseconds, default 120.</p>
 </dd>
-<dt class="field-even"><code class="docutils literal notranslate"><span class="pre">-menu</span></code><span class="colon">:</span></dt>
-<dd class="field-even"><p>Required Tk menu containing the headings.</p>
+<dt class="field-even"><code class="docutils literal notranslate"><span class="pre">-keyboard</span></code><span class="colon">:</span></dt>
+<dd class="field-even"><p>Handle F10 and Alt mnemonics in this toplevel, default true.</p>
 </dd>
-<dt class="field-odd"><code class="docutils literal notranslate"><span class="pre">-popupstyle</span></code><span class="colon">:</span></dt>
-<dd class="field-odd"><p>Dropdown style, default TPopupMenu.</p>
+<dt class="field-odd"><code class="docutils literal notranslate"><span class="pre">-menu</span></code><span class="colon">:</span></dt>
+<dd class="field-odd"><p>Required Tk menu containing the headings.</p>
 </dd>
-<dt class="field-even"><code class="docutils literal notranslate"><span class="pre">-style</span></code><span class="colon">:</span></dt>
-<dd class="field-even"><p>Heading style, default TMenubar.</p>
+<dt class="field-even"><code class="docutils literal notranslate"><span class="pre">-popupstyle</span></code><span class="colon">:</span></dt>
+<dd class="field-even"><p>Dropdown style, default TPopupMenu.</p>
+</dd>
+<dt class="field-odd"><code class="docutils literal notranslate"><span class="pre">-style</span></code><span class="colon">:</span></dt>
+<dd class="field-odd"><p>Heading style, default TMenubar.</p>
 </dd>
 </dl>
 <p class="rubric">Return value</p>
@@ -323,7 +344,7 @@ support keyboard selection. Use the wheel or Page Up and Page Down in tall menus
 <dd class="field-odd"><p>Optional work area as a list of left, top, width and height in pixels.</p>
 </dd>
 <dt class="field-even"><code class="docutils literal notranslate"><span class="pre">-delay</span></code><span class="colon">:</span></dt>
-<dd class="field-even"><p>Hover delay for cascading menus in milliseconds, default 200.</p>
+<dd class="field-even"><p>Hover delay for cascading menus in milliseconds, default 120.</p>
 </dd>
 <dt class="field-odd"><code class="docutils literal notranslate"><span class="pre">-onclose</span></code><span class="colon">:</span></dt>
 <dd class="field-odd"><p>Command prefix called once with the root menu path and the dismissal reason.</p>

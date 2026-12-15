@@ -58,7 +58,12 @@ prefix. The prefix receives the root menu path and a reason such as `invoke`, `c
 `destroy`, `empty` or `error`. Cleanup runs before the selected command. Keep the menu alive until invocation completes.
 
 Pass `-wait false` for asynchronous posting on all platforms. The default waits on Windows.  To constrain placement to a
-particular monitor, supply its usable rectangle with `-bounds`.
+particular monitor, supply its usable rectangle with `-bounds {left top width height}` on either
+the popup or the menubar. Automatic detection uses TWAPI's optional `twapi_ui` on Windows and
+`xrandr` on X11 when available. Both fall back to Tk screen information.
+
+The default hover delay is 120 ms. Switching between open branches uses a single delay capped
+at 50 ms. Use `-delay 0` to remove the intentional delay for both actions.
 
 ## Scope
 

@@ -5,7 +5,7 @@
 .SH NAME
 ttkmenu - Commands in namespace ttkmenu
 .SH SYNOPSIS
-\fBmenubar\fP \fIpath -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-delay ms?\fP
+\fBmenubar\fP \fIpath -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-delay ms? ?-bounds rectangle?\fP
 .br
 \fBpopup\fP \fImenu x y ?-style name? ?-delay ms? ?-bounds rectangle? ?-wait mode? ?-onclose prefix?\fP
 .br
@@ -123,6 +123,24 @@ cascade\&. Escape from a root dropdown returns to its heading\&. A second Escape
 Multiple bars can share a toplevel\&. Shortcuts prefer the bar whose parent most closely
 contains the focused widget\&. Creation order breaks ties\&. Set -keyboard false to opt an
 embedded bar out of toplevel shortcuts\&. Mouse access and dropdown navigation still work\&.
+.SH "POPUP PLACEMENT AND HOVER TIMING"
+.PP
+Context menus open to the left or above the posting point when the usual direction would
+cross an edge and the opposite side fits\&. Cascades continue in the same direction as the
+parent until they need to change sides\&. A tall menubar dropdown scrolls on the side with
+more space, leaving its heading accessible\&.
+.PP
+Both \fIpopup\fP and \fImenubar\fP accept -bounds {left top width height} in root pixels\&. An explicit
+rectangle takes priority\&. Empty bounds select the monitor at the posting point or heading\&.
+Windows can use the optional TWAPI package twapi_ui to exclude the taskbar\&. Without it, Tk
+supplies primary screen bounds or the virtual desktop for points outside the primary screen\&.
+On X11, the optional xrandr utility supplies monitor rectangles cached for five seconds\&.
+Otherwise Tk supplies the virtual desktop\&. Use explicit bounds to exclude desktop panels\&.
+.PP
+The first submenu opens after -delay milliseconds (default 120)\&. Once a submenu is open,
+hovering over a sibling switches branches after at most 50 ms of scheduled delay\&. Motion
+within the row keeps the original deadline\&. Entering the current child cancels the switch\&.
+Use -delay 0 for immediate hover opening on the next event loop turn\&.
 .SH EVENTS
 .PP
 The original dropdown or context menu receives <<MenuSelect>> after its active index changes\&.
@@ -145,7 +163,7 @@ support keyboard selection\&. Use the wheel or Page Up and Page Down in tall men
 .PP
 Creates a horizontal menubar backed by an existing Tk menu\&.
 .RS 4n
-\fBmenubar\fP \fIpath -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-delay ms?\fP
+\fBmenubar\fP \fIpath -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-delay ms? ?-bounds rectangle?\fP
 .br
 .RE
 .PP
@@ -155,8 +173,11 @@ Creates a horizontal menubar backed by an existing Tk menu\&.
 path
 Widget pathname to create\&.
 .TP
+-bounds
+Optional work area as left, top, width and height in pixels\&.
+.TP
 -delay
-Nested cascade hover delay in milliseconds, default 200\&.
+Nested cascade hover delay in milliseconds, default 120\&.
 .TP
 -keyboard
 Handle F10 and Alt mnemonics in this toplevel, default true\&.
@@ -192,7 +213,7 @@ Displays a themed view of an existing Tk menu\&.
 Optional work area as a list of left, top, width and height in pixels\&.
 .TP
 -delay
-Hover delay for cascading menus in milliseconds, default 200\&.
+Hover delay for cascading menus in milliseconds, default 120\&.
 .TP
 -onclose
 Command prefix called once with the root menu path and the dismissal reason\&.
