@@ -11,6 +11,7 @@ set status {Right-click the plot for actions. Ctrl+click a curve to select it.}
 
 proc Palette {} {
     global dark colors
+    ttk::style configure Demo.TPopupMenu -indicatormode svg
     if {$dark} {
         set colors {#50c8f8 #f8b048 #68e880}
         .plot configure -background #292d33

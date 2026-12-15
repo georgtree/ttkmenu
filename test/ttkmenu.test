@@ -686,5 +686,128 @@ test ttkmenu-bar-8.18 {bounded tall dropdown scrolls above a low bar without cov
             [expr {[$w.c canvasy 0] > 0}] [catch {.bar configure -bounds {1 2 3}}] [posted]
 } -cleanup ::tmtest::clearBar -result {1 1 1 1 .m}
 
+proc ::tmtest::rowImages {w number} {
+    set result {}
+    foreach id [$w.c find withtag row$number] {
+        if {[$w.c type $id] eq {image}} {
+            lappend result [$w.c itemcget $id -image]
+        }
+    }
+    return $result
+}
+
+test ttkmenu-indicators-9.1 {default indicators retain the canvas primitives} -setup {
+    ::tmtest::setup
+    set ::selected yes
+    set ::choice B
+} -body {
+    set w [::tmtest::show]
+    lmap number {3 4 5} {
+        set id [lindex [$w.c find withtag row$number] 1]
+        $w.c type $id
+    }
+} -cleanup ::tmtest::cleanup -result {line oval line}
+
+test ttkmenu-indicators-9.2 {SVG indicators use the row foreground and reuse photos across hover changes} -setup {
+    ::tmtest::setup
+    set ::selected yes
+    set ::choice B
+    .m entryconfigure 4 -state disabled
+    ttk::style configure Svg.TPopupMenu -indicatormode svg -indicatorsize 16 -foreground #223344\
+            -activeforeground white -disabledforeground #778899
+} -body {
+    set w [::tmtest::show -style Svg.TPopupMenu]
+    ::tmtest::key Home
+    set check [::tmtest::rowImages $w 3]
+    set dot [::tmtest::rowImages $w 4]
+    set arrow [::tmtest::rowImages $w 5]
+    ::tmtest::key Down
+    set active [::tmtest::rowImages $w 3]
+    ::tmtest::key Home
+    list [image width $check] [image height $arrow] [$dot get 8 8] [$dot transparency get 0 0]\
+            [string match *#223344* [$check cget -data]] [string match *#ffffff* [$active cget -data]]\
+            [expr {[::tmtest::rowImages $w 3] eq $check}]
+} -cleanup ::tmtest::cleanup -result {16 16 {119 136 153} 1 1 1 1}
+
+test ttkmenu-indicators-9.3 {custom state images reserve space and remain caller-owned} -setup {
+    ::tmtest::setup
+    set ::selected yes
+    set ::choice B
+    .m entryconfigure 4 -state disabled
+    set small [image create photo -width 9 -height 7]
+    set large [image create photo -width 36 -height 40]
+    ttk::style configure Icons.TPopupMenu -checkimage $small -arrowimage $small
+    ttk::style map Icons.TPopupMenu -checkimage [list {active selected} $large]\
+            -radioimage [list disabled $small]
+} -body {
+    set w [::tmtest::show -style Icons.TPopupMenu]
+    ::tmtest::key Home
+    set bbox [$w.c bbox row3]
+    set normal [::tmtest::rowImages $w 3]
+    ::tmtest::key Down
+    set result [list [expr {$normal eq $small}] [expr {[::tmtest::rowImages $w 3] eq $large}]\
+            [expr {[::tmtest::rowImages $w 4] eq $small}] [expr {[::tmtest::rowImages $w 5] eq $small}]\
+            [expr {[lindex $bbox 3]-[lindex $bbox 1] >= 40 && [$w.c bbox row3] eq $bbox}]]
+    unpost
+    lappend result [image type $small] [image type $large]
+} -cleanup {
+    ::tmtest::cleanup
+    image delete $small $large
+} -result {1 1 1 1 1 photo photo}
+
+test ttkmenu-indicators-9.4 {entry images and indicator visibility are independent} -setup {
+    ::tmtest::setup
+    set ::selected yes
+    set icon [image create photo -width 12 -height 12]
+    set chosen [image create photo -width 12 -height 12]
+    .m entryconfigure 3 -image $icon -selectimage $chosen
+    ttk::style configure Entry.TPopupMenu -indicatormode svg -checkimage $icon
+} -body {
+    set w [::tmtest::show -style Entry.TPopupMenu]
+    set both [::tmtest::rowImages $w 3]
+    .m entryconfigure 3 -indicatoron 0
+    refresh
+    set single [::tmtest::rowImages $w 3]
+    .m entryconfigure 3 -indicatoron 1
+    set ::selected no
+    refresh
+    list [expr {$both eq [list $icon $chosen]}] [expr {$single eq $chosen}]\
+            [expr {[::tmtest::rowImages $w 3] eq $icon}]
+} -cleanup {
+    ::tmtest::cleanup
+    image delete $icon $chosen
+} -result {1 1 1}
+
+test ttkmenu-indicators-9.5 {shared SVGs are replaced on theme change and released on close} -setup {
+    ::tmtest::setup
+    set ::selected yes
+    .m add checkbutton -label Other -variable ::selected -onvalue yes -offvalue no
+    ttk::style configure Cache.TPopupMenu -indicatormode svg -foreground #112233
+} -body {
+    set w [::tmtest::show -style Cache.TPopupMenu]
+    ::tmtest::key Home
+    set old [::tmtest::rowImages $w 3]
+    set shared [expr {[::tmtest::rowImages $w 6] eq $old}]
+    ttk::style configure Cache.TPopupMenu -foreground #abcdef
+    event generate $w <<ThemeChanged>>
+    update
+    set new [::tmtest::rowImages $w 3]
+    set tinted [string match *#abcdef* [$new cget -data]]
+    set expired [catch {image type $old}]
+    unpost
+    list $shared $tinted $expired [catch {image type $new}]
+} -cleanup ::tmtest::cleanup -result {1 1 1 1}
+
+test ttkmenu-indicators-9.6 {invalid mode and size leave no active popup} -setup {
+    ::tmtest::setup
+} -body {
+    set result {}
+    foreach {mode size} {unknown auto svg 0 canvas bogus} {
+        ttk::style configure Invalid.TPopupMenu -indicatormode $mode -indicatorsize $size
+        lappend result [catch {popup .m 100 110 -style Invalid.TPopupMenu -wait false}] [posted] [grab current .]
+    }
+    set result
+} -cleanup ::tmtest::cleanup -result {1 {} {} 1 {} {} 1 {} {}}
+
 cleanupTests
 destroy .

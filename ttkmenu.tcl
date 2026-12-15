@@ -25,7 +25,7 @@ namespace eval ::ttkmenu {
 
         ## Ownership and lifetime
         The caller owns the menu, images, variables and commands. The presenter owns only the temporary
-        windows, bindings and timers. One popup tree can be active in an interpreter. Opening a new one
+        windows, generated indicators, bindings and timers. One popup tree can be active in an interpreter. Opening a new one
         dismisses the previous tree. Use [posted] to query the root model and [unpost] to dismiss it.
 
         ## Appearance
@@ -46,6 +46,39 @@ namespace eval ::ttkmenu {
         | `-font`                | Menu font                        | Label and accelerator font      |
         | `-xpadding`            | Font size                        | Horizontal spacing              |
         | `-ypadding`            | Font size                        | Vertical spacing                |
+        | `-indicatormode`       | `canvas`                         | Built-in drawing mode           |
+        | `-indicatorsize`       | `auto`                           | Built-in indicator size         |
+        | `-checkimage`          | Empty                            | Selected checkbutton image      |
+        | `-radioimage`          | Empty                            | Selected radiobutton image      |
+        | `-arrowimage`          | Empty                            | Submenu arrow image             |
+
+        ### Indicator images
+        Set `-indicatormode` to `svg` for antialiased checkmarks, radio dots and submenu arrows. Both
+        `canvas` and `svg` use the row foreground for normal, active and disabled entries. With `auto`,
+        built-in indicators follow the menu font. A positive Tk distance sets the SVG square size or
+        the reference size for canvas drawing. The same popup style applies to menubar dropdowns
+        through `-popupstyle`.
+
+        ```tcl
+        ttk::style configure Plot.TPopupMenu -indicatormode svg -indicatorsize 16
+        ```
+
+        To replace individual indicators in either mode, supply Tk image names. For example, given
+        three existing checkmark images, configure a default and map the other two by row state.
+
+        ```tcl
+        ttk::style configure Plot.TPopupMenu -checkimage $normal
+        ttk::style map Plot.TPopupMenu -checkimage [list disabled $disabled active $active]
+        ```
+
+        Checkmarks and radio dots also carry the `selected` state. An empty or missing image falls
+        back to the built-in indicator at layout time. Custom images retain their colors and dimensions.
+        The popup reserves space for the largest state image so highlighting a row keeps labels aligned.
+        Keep your images alive while in use. The presenter shares generated SVG photos across submenus
+        and releases them on [refresh] or dismissal.
+
+        An entry's `-indicatoron 0` hides its checkmark or dot. Its `-image` and `-selectimage` still
+        occupy the separate entry image column.
 
         ## Menubars
         Create the heading model with a regular Tk menu. Pass the model to [menubar] and pack or grid
@@ -406,10 +439,110 @@ proc ::ttkmenu::private::Palette {style menu} {
 
 ### Popup surface
 
-proc ::ttkmenu::private::Measure {rows palette bounds} {
+proc ::ttkmenu::private::SvgIndicator {menu kind size color cacheVar} {
+    # Share rasterized SVGs across rows and submenus during one popup session.
+    upvar 1 $cacheVar cache
+    set rgb [lmap component [winfo rgb $menu $color] {
+        expr {round($component/257.0)}
+    }]
+    set ink [format "#%02x%02x%02x" {*}$rgb]
+    set key [list $kind $size $ink]
+    if {![dict exists $cache $key]} {
+        switch -- $kind {
+            check {
+                set shape {<path d="M2 8.5 L6.25 12.5 L14 3.5" fill="none" stroke="%s" stroke-width="2.2"
+                        stroke-linecap="round" stroke-linejoin="round"/>}
+            }
+            radio {
+                set shape {<circle cx="8" cy="8" r="4.75" fill="%s"/>}
+            }
+            arrow {
+                set shape {<path d="M5.75 3.5 L10.25 8 L5.75 12.5" fill="none" stroke="%s" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round"/>}
+            }
+        }
+        set svg [format {<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 16 16">
+            %s
+        </svg>} $size $size [format $shape $ink]]
+        dict set cache $key [image create photo -format svg -data $svg]
+    }
+    return [dict get $cache $key]
+}
+
+proc ::ttkmenu::private::Indicators {menu style palette rows cacheVar} {
+    # Resolve each used indicator once and reserve the largest dimensions across states.
+    upvar 1 $cacheVar cache
+    set mode [ttk::style lookup $style -indicatormode {} canvas]
+    if {$mode ni {canvas svg}} {
+        return -code error "-indicatormode must be canvas or svg"
+    }
+    set unit [dict get $palette unit]
+    set size [ttk::style lookup $style -indicatorsize {} auto]
+    if {$size eq {auto}} {
+        if {$mode eq {svg}} {
+            set size [expr {max(8,round(0.8*$unit))}]
+        } else {
+            set size $unit
+        }
+    } elseif {[catch {winfo pixels $menu $size} size] || $size < 1} {
+        return -code error "-indicatorsize must be auto or a positive Tk distance"
+    }
+    set result [dict create size $size]
+    foreach row $rows {
+        set type [dict get $row type]
+        switch -- $type {
+            checkbutton - radiobutton {
+                if {![dict get $row -indicatoron]} {
+                    continue
+                }
+                set kind [expr {$type eq {checkbutton} ? {check} : {radio}}]
+                set flags selected
+            }
+            cascade {
+                set kind arrow
+                set flags {}
+            }
+            default {
+                continue
+            }
+        }
+        if {[dict exists $result $type]} {
+            continue
+        }
+        set width $unit
+        set height $unit
+        foreach {state field} {normal foreground active activeforeground disabled disabledforeground} {
+            set states $flags
+            if {$state ne {normal}} {
+                lappend states $state
+            }
+            set icon [ttk::style lookup $style -${kind}image $states]
+            if {$icon eq {} || [catch {image type $icon}]} {
+                set icon {}
+                if {$mode eq {svg}} {
+                    set icon [SvgIndicator $menu $kind $size [dict get $palette $field] cache]
+                }
+            }
+            if {$icon eq {}} {
+                set width [expr {max($width,$size)}]
+                set height [expr {max($height,$size)}]
+            } else {
+                set width [expr {max($width,[image width $icon])}]
+                set height [expr {max($height,[image height $icon])}]
+            }
+            dict set result $type $state $icon
+        }
+        dict set result $type width $width
+        dict set result $type height $height
+    }
+    return $result
+}
+
+proc ::ttkmenu::private::Measure {rows palette bounds indicators} {
     # Align indicators, icons, labels, accelerators and cascade chevrons across all rows.
     dict with palette {}
     set top 0
+    set indicatorWidth $unit
     set iconWidth 0
     set labelWidth 0
     set keyWidth 0
@@ -433,8 +566,14 @@ proc ::ttkmenu::private::Measure {rows palette bounds} {
             } elseif {[dict get $row -bitmap] ne {}} {
                 set iconWidth [expr {max($iconWidth,$unit+$xpadding)}]
             }
-            if {[dict get $row type] eq "cascade"} {
-                set arrowWidth $unit
+            set type [dict get $row type]
+            if {[dict exists $indicators $type] && ($type eq {cascade} || [dict get $row -indicatoron])} {
+                set height [expr {max($height,[dict get $indicators $type height])}]
+                if {$type eq {cascade}} {
+                    set arrowWidth [dict get $indicators $type width]
+                } else {
+                    set indicatorWidth [expr {max($indicatorWidth,[dict get $indicators $type width])}]
+                }
             }
             set labelWidth [expr {max($labelWidth,[font measure $face [dict get $row -label]])}]
             set key [dict get $row -accelerator]
@@ -446,11 +585,12 @@ proc ::ttkmenu::private::Measure {rows palette bounds} {
         dict set row bottom $top
         lappend measured $row
     }
-    set labelX [expr {$unit+2*$xpadding+$iconWidth}]
+    set labelX [expr {$indicatorWidth+2*$xpadding+$iconWidth}]
     set width [expr {min([lindex $bounds 2]-2,$labelX+$labelWidth+$keyWidth+$arrowWidth+2*$xpadding)}]
     set height [expr {min([lindex $bounds 3]-2,$top)}]
     set keyX [expr {$width-$xpadding-$arrowWidth}]
     return [dict create rows $measured width $width height $height total $top labelX $labelX keyX $keyX\
+                    indicators $indicators indicatorWidth $indicatorWidth arrowWidth $arrowWidth\
                     labelSpace [expr {$keyX-$keyWidth-$labelX}] palette $palette active -1]
 }
 
@@ -499,24 +639,45 @@ proc ::ttkmenu::private::PaintRow {view number} {
         $c create line $xpadding $y [expr {$width-$xpadding}] $y -fill $separatorcolor -tags $tag
         return
     }
+    set state normal
     set fg $foreground
     set bg $background
     if {![dict get $row enabled]} {
+        set state disabled
         set fg $disabledforeground
     } elseif {$active == $number} {
+        set state active
         set fg $activeforeground
         set bg $activebackground
     }
     $c create rectangle 0 $top $width $bottom -outline {} -fill $bg -tags $tag
-    set x [expr {$xpadding+$unit/2}]
-    set r [expr {max(3,$unit/4)}]
-    set stroke [expr {max(1,round($unit/10.0))}]
-    if {[dict get $row selected] && [dict get $row -indicatoron]} {
-        if {$type eq {checkbutton}} {
-            $c create line [expr {$x-$r}] $y [expr {$x-$r/4}] [expr {$y+$r}] [expr {$x+$r}]\
-                    [expr {$y-$r}] -fill $fg -width $stroke -joinstyle round -tags $tag
+    if {$type eq {cascade} || ([dict get $row selected] && [dict get $row -indicatoron])} {
+        if {$type eq {cascade}} {
+            set x [expr {$width-$xpadding-$arrowWidth/2}]
         } else {
-            $c create oval [expr {$x-$r}] [expr {$y-$r}] [expr {$x+$r}] [expr {$y+$r}] -fill $fg -outline {} -tags $tag
+            set x [expr {$xpadding+$indicatorWidth/2}]
+        }
+        set icon [dict get $indicators $type $state]
+        if {$icon ne {} && ![catch {image type $icon}]} {
+            $c create image $x $y -image $icon -tags $tag
+        } else {
+            set size [dict get $indicators size]
+            set r [expr {max(3,$size/4)}]
+            set stroke [expr {max(1,round($size/10.0))}]
+            switch -- $type {
+                checkbutton {
+                    $c create line [expr {$x-$r}] $y [expr {$x-$r/4}] [expr {$y+$r}] [expr {$x+$r}]\
+                            [expr {$y-$r}] -fill $fg -width $stroke -joinstyle round -tags $tag
+                }
+                radiobutton {
+                    $c create oval [expr {$x-$r}] [expr {$y-$r}] [expr {$x+$r}] [expr {$y+$r}]\
+                            -fill $fg -outline {} -tags $tag
+                }
+                cascade {
+                    $c create line [expr {$x-$r/2}] [expr {$y-$r}] [expr {$x+$r/2}] $y [expr {$x-$r/2}]\
+                            [expr {$y+$r}] -width $stroke -fill $fg -joinstyle round -tags $tag
+                }
+            }
         }
     }
     if {[dict get $row -image] ne {}} {
@@ -529,18 +690,14 @@ proc ::ttkmenu::private::PaintRow {view number} {
     set label [::ttkmenu::private::Fit $face [dict get $row -label] $labelSpace]
     ::ttkmenu::private::PaintLabel $c $labelX $y $label $face $fg [dict get $row -underline] $tag
     $c create text $keyX $y -anchor e -text [dict get $row -accelerator] -font $face -fill $fg -tags $tag
-    if {$type eq {cascade}} {
-        set x [expr {$width-$xpadding-$unit/2}]
-        $c create line [expr {$x-$r/2}] [expr {$y-$r}] [expr {$x+$r/2}] $y [expr {$x-$r/2}] [expr {$y+$r}]\
-                -width $stroke -fill $fg -joinstyle round -tags $tag
-    }
 }
 
 oo::class create ::ttkmenu::private::Presenter {
     variable Root Window Style Delay Bounds OnClose Stack Tag Timer RefreshTimer Previous Focus GrabMode Closing
-    variable Origin Armed SwitchTimer SwitchTarget Bar
+    variable Origin Armed SwitchTimer SwitchTarget Bar IndicatorCache
 
     constructor {menu window style delay bounds onclose bar} {
+        set IndicatorCache {}
         set Bar $bar
         set Root $menu
         set Window $window
@@ -558,6 +715,18 @@ oo::class create ::ttkmenu::private::Presenter {
         set Armed 0
         set SwitchTimer {}
         set SwitchTarget {}
+    }
+
+    destructor {
+        my ClearIndicators
+    }
+
+    method ClearIndicators {} {
+        # Only generated photos belong to the presenter.
+        dict for {key photo} $IndicatorCache {
+            catch {image delete $photo}
+        }
+        set IndicatorCache {}
     }
 
     method root {} {
@@ -687,6 +856,7 @@ oo::class create ::ttkmenu::private::Presenter {
             return
         }
         try {
+            my ClearIndicators
             set visible [my Layout $Root $Window 0 {*}$Origin]
         } on error {message options} {
             if {!$Closing} {
@@ -743,7 +913,9 @@ oo::class create ::ttkmenu::private::Presenter {
         if {![llength $rows]} {
             return 0
         }
-        set view [::ttkmenu::private::Measure $rows [::ttkmenu::private::Palette $Style $menu] $Bounds]
+        set palette [::ttkmenu::private::Palette $Style $menu]
+        set indicators [::ttkmenu::private::Indicators $menu $Style $palette $rows IndicatorCache]
+        set view [::ttkmenu::private::Measure $rows $palette $Bounds $indicators]
         dict set view window $window
         dict set view menu $menu
         set width [dict get $view width]

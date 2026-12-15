@@ -58,7 +58,10 @@
 <li class="toctree-l1 current"><a class="current reference internal" href="#">ttkmenu</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#quick-start">Quick start</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#ownership-and-lifetime">Ownership and lifetime</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#appearance">Appearance</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#appearance">Appearance</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#indicator-images">Indicator images</a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="#menubars">Menubars</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#heading-styles">Heading styles</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#heading-navigation">Heading navigation</a></li>
@@ -119,7 +122,7 @@
 <section id="ownership-and-lifetime">
 <span id="r-ttkmenu-ownership-and-lifetime"></span><span id="r-3a3attkmenuqzownership20and20lifetime"></span><h2>Ownership and lifetime<a class="headerlink" href="#ownership-and-lifetime" title="Link to this heading"></a></h2>
 <p>The caller owns the menu, images, variables and commands. The presenter owns only the temporary
-windows, bindings and timers. One popup tree can be active in an interpreter. Opening a new one
+windows, generated indicators, bindings and timers. One popup tree can be active in an interpreter. Opening a new one
 dismisses the previous tree. Use <a class="reference internal" href="#r-symbolqz3a3attkmenu3a3aposted"><span class="std std-ref">posted</span></a> to query the root model and <a class="reference internal" href="#r-symbolqz3a3attkmenu3a3aunpost"><span class="std std-ref">unpost</span></a> to dismiss it.</p>
 </section>
 <section id="appearance">
@@ -181,8 +184,52 @@ the menu font.</p>
 <td><p>Font size</p></td>
 <td><p>Vertical spacing</p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-indicatormode</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">canvas</span></code></p></td>
+<td><p>Built-in drawing mode</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">-indicatorsize</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">auto</span></code></p></td>
+<td><p>Built-in indicator size</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-checkimage</span></code></p></td>
+<td><p>Empty</p></td>
+<td><p>Selected checkbutton image</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">-radioimage</span></code></p></td>
+<td><p>Empty</p></td>
+<td><p>Selected radiobutton image</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-arrowimage</span></code></p></td>
+<td><p>Empty</p></td>
+<td><p>Submenu arrow image</p></td>
+</tr>
 </tbody>
 </table>
+<section id="indicator-images">
+<span id="r-ttkmenu-indicator-images"></span><span id="r-3a3attkmenuqzindicator20images"></span><h3>Indicator images<a class="headerlink" href="#indicator-images" title="Link to this heading"></a></h3>
+<p>Set <code class="docutils literal notranslate"><span class="pre">-indicatormode</span></code> to <code class="docutils literal notranslate"><span class="pre">svg</span></code> for antialiased checkmarks, radio dots and submenu arrows. Both
+<code class="docutils literal notranslate"><span class="pre">canvas</span></code> and <code class="docutils literal notranslate"><span class="pre">svg</span></code> use the row foreground for normal, active and disabled entries. With <code class="docutils literal notranslate"><span class="pre">auto</span></code>,
+built-in indicators follow the menu font. A positive Tk distance sets the SVG square size or
+the reference size for canvas drawing. The same popup style applies to menubar dropdowns
+through <code class="docutils literal notranslate"><span class="pre">-popupstyle</span></code>.</p>
+<div class="highlight-tcl notranslate"><div class="highlight"><pre><span></span><span class="nv">ttk</span><span class="o">::</span>style<span class="w"> </span>configure<span class="w"> </span>Plot.TPopupMenu<span class="w"> </span><span class="o">-</span>indicatormode<span class="w"> </span>svg<span class="w"> </span><span class="o">-</span>indicatorsize<span class="w"> </span><span class="mi">16</span>
+</pre></div>
+</div>
+<p>To replace individual indicators in either mode, supply Tk image names. For example, given
+three existing checkmark images, configure a default and map the other two by row state.</p>
+<div class="highlight-tcl notranslate"><div class="highlight"><pre><span></span><span class="nv">ttk</span><span class="o">::</span>style<span class="w"> </span>configure<span class="w"> </span>Plot.TPopupMenu<span class="w"> </span><span class="o">-</span>checkimage<span class="w"> </span><span class="nv">$normal</span>
+<span class="nv">ttk</span><span class="o">::</span>style<span class="w"> </span>map<span class="w"> </span>Plot.TPopupMenu<span class="w"> </span><span class="o">-</span>checkimage<span class="w"> </span><span class="k">[</span><span class="nb">list</span><span class="w"> </span>disabled<span class="w"> </span><span class="nv">$disabled</span><span class="w"> </span>active<span class="w"> </span><span class="nv">$active</span><span class="k">]</span>
+</pre></div>
+</div>
+<p>Checkmarks and radio dots also carry the <code class="docutils literal notranslate"><span class="pre">selected</span></code> state. An empty or missing image falls
+back to the built-in indicator at layout time. Custom images retain their colors and dimensions.
+The popup reserves space for the largest state image so highlighting a row keeps labels aligned.
+Keep your images alive while in use. The presenter shares generated SVG photos across submenus
+and releases them on <a class="reference internal" href="#r-symbolqz3a3attkmenu3a3arefresh"><span class="std std-ref">refresh</span></a> or dismissal.</p>
+<p>An entry’s <code class="docutils literal notranslate"><span class="pre">-indicatoron</span> <span class="pre">0</span></code> hides its checkmark or dot. Its <code class="docutils literal notranslate"><span class="pre">-image</span></code> and <code class="docutils literal notranslate"><span class="pre">-selectimage</span></code> still
+occupy the separate entry image column.</p>
+</section>
 </section>
 <section id="menubars">
 <span id="r-ttkmenu-menubars"></span><span id="r-3a3attkmenuqzmenubars"></span><h2>Menubars<a class="headerlink" href="#menubars" title="Link to this heading"></a></h2>

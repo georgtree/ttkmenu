@@ -59,7 +59,10 @@
 <li class="toctree-l1"><a class="reference internal" href="ttkmenu-ttkmenu.html">ttkmenu</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="ttkmenu-ttkmenu.html#quick-start">Quick start</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ttkmenu-ttkmenu.html#ownership-and-lifetime">Ownership and lifetime</a></li>
-<li class="toctree-l2"><a class="reference internal" href="ttkmenu-ttkmenu.html#appearance">Appearance</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ttkmenu-ttkmenu.html#appearance">Appearance</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="ttkmenu-ttkmenu.html#indicator-images">Indicator images</a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="ttkmenu-ttkmenu.html#menubars">Menubars</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="ttkmenu-ttkmenu.html#heading-styles">Heading styles</a></li>
 <li class="toctree-l3"><a class="reference internal" href="ttkmenu-ttkmenu.html#heading-navigation">Heading navigation</a></li>
@@ -130,10 +133,13 @@ submenus.</p>
 <p>Configure the style after selecting the application theme. Each theme keeps its own settings.</p>
 <div class="highlight-tcl notranslate"><div class="highlight"><pre><span></span><span class="nv">ttk</span><span class="o">::</span>style<span class="w"> </span>configure<span class="w"> </span>Plot.TPopupMenu<span class="w"> </span><span class="o">-</span>background<span class="w"> </span><span class="err">#</span><span class="mi">373737</span><span class="w"> </span><span class="o">-</span>foreground<span class="w"> </span><span class="err">#</span>ededed<span class="o">\</span>
 <span class="w">        </span><span class="nv">-disabledforeground</span><span class="w"> </span><span class="err">#</span><span class="mi">999999</span><span class="w"> </span><span class="o">-</span>bordercolor<span class="w"> </span><span class="err">#</span><span class="mi">606060</span><span class="w"> </span><span class="o">-</span>separatorcolor<span class="w"> </span><span class="err">#</span><span class="mi">535353</span><span class="o">\</span>
-<span class="w">        </span><span class="nv">-activebackground</span><span class="w"> </span><span class="err">#</span><span class="mi">356893</span><span class="w"> </span><span class="o">-</span>activeforeground<span class="w"> </span>white
+<span class="w">        </span><span class="nv">-activebackground</span><span class="w"> </span><span class="err">#</span><span class="mi">356893</span><span class="w"> </span><span class="o">-</span>activeforeground<span class="w"> </span>white<span class="w"> </span><span class="o">-</span>indicatormode<span class="w"> </span>svg
 <span class="nv">bind</span><span class="w"> </span>.<span class="w"> </span><span class="o">&lt;</span>Button-3<span class="o">&gt;</span><span class="w"> </span><span class="k">{</span><span class="o">::</span><span class="nv">ttkmenu</span><span class="o">::</span>popup<span class="w"> </span>.plotmenu<span class="w"> </span><span class="o">%</span>X<span class="w"> </span><span class="o">%</span>Y<span class="w"> </span><span class="o">-</span>style<span class="w"> </span>Plot.TPopupMenu<span class="k">}</span>
 </pre></div>
 </div>
+<p>The default <code class="docutils literal notranslate"><span class="pre">canvas</span></code> mode draws indicators with canvas primitives. Use <code class="docutils literal notranslate"><span class="pre">svg</span></code> for antialiased
+indicators that follow the row foreground. Override individual shapes with <code class="docutils literal notranslate"><span class="pre">-checkimage</span></code>,
+<code class="docutils literal notranslate"><span class="pre">-radioimage</span></code> or <code class="docutils literal notranslate"><span class="pre">-arrowimage</span></code> and use <code class="docutils literal notranslate"><span class="pre">ttk::style</span> <span class="pre">map</span></code> for state-specific images.</p>
 </section>
 <section id="adding-a-menubar">
 <span id="r-adding-a-menubar"></span><span id="r-adding20a20menubar"></span><h2>Adding a menubar<a class="headerlink" href="#adding-a-menubar" title="Link to this heading"></a></h2>

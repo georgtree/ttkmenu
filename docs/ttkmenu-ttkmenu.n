@@ -32,7 +32,7 @@ bind \&. <Button-3> {::ttkmenu::popup \&.actions %X %Y}
 .SH "OWNERSHIP AND LIFETIME"
 .PP
 The caller owns the menu, images, variables and commands\&. The presenter owns only the temporary
-windows, bindings and timers\&. One popup tree can be active in an interpreter\&. Opening a new one
+windows, generated indicators, bindings and timers\&. One popup tree can be active in an interpreter\&. Opening a new one
 dismisses the previous tree\&. Use \fIposted\fP to query the root model and \fIunpost\fP to dismiss it\&.
 .SH APPEARANCE
 .PP
@@ -56,9 +56,46 @@ the menu font\&.
 │ -font               │ Menu font                      │ Label and accelerator font      │
 │ -xpadding           │ Font size                      │ Horizontal spacing              │
 │ -ypadding           │ Font size                      │ Vertical spacing                │
+│ -indicatormode      │ canvas                         │ Built-in drawing mode           │
+│ -indicatorsize      │ auto                           │ Built-in indicator size         │
+│ -checkimage         │ Empty                          │ Selected checkbutton image      │
+│ -radioimage         │ Empty                          │ Selected radiobutton image      │
+│ -arrowimage         │ Empty                          │ Submenu arrow image             │
 └─────────────────────┴────────────────────────────────┴─────────────────────────────────┘
 .fi
 .RE
+.SS "INDICATOR IMAGES"
+.PP
+Set -indicatormode to svg for antialiased checkmarks, radio dots and submenu arrows\&. Both
+canvas and svg use the row foreground for normal, active and disabled entries\&. With auto,
+built-in indicators follow the menu font\&. A positive Tk distance sets the SVG square size or
+the reference size for canvas drawing\&. The same popup style applies to menubar dropdowns
+through -popupstyle\&.
+.PP
+.RS 4n
+.nf
+ttk::style configure Plot\&.TPopupMenu -indicatormode svg -indicatorsize 16
+.fi
+.RE
+.PP
+To replace individual indicators in either mode, supply Tk image names\&. For example, given
+three existing checkmark images, configure a default and map the other two by row state\&.
+.PP
+.RS 4n
+.nf
+ttk::style configure Plot\&.TPopupMenu -checkimage $normal
+ttk::style map Plot\&.TPopupMenu -checkimage [list disabled $disabled active $active]
+.fi
+.RE
+.PP
+Checkmarks and radio dots also carry the selected state\&. An empty or missing image falls
+back to the built-in indicator at layout time\&. Custom images retain their colors and dimensions\&.
+The popup reserves space for the largest state image so highlighting a row keeps labels aligned\&.
+Keep your images alive while in use\&. The presenter shares generated SVG photos across submenus
+and releases them on \fIrefresh\fP or dismissal\&.
+.PP
+An entry's -indicatoron 0 hides its checkmark or dot\&. Its -image and -selectimage still
+occupy the separate entry image column\&.
 .SH MENUBARS
 .PP
 Create the heading model with a regular Tk menu\&. Pass the model to \fImenubar\fP and pack or grid

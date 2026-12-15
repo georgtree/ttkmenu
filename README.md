@@ -29,9 +29,13 @@ Configure the style after selecting the application theme. Each theme keeps its 
 ```tcl
 ttk::style configure Plot.TPopupMenu -background #373737 -foreground #ededed\
         -disabledforeground #999999 -bordercolor #606060 -separatorcolor #535353\
-        -activebackground #356893 -activeforeground white
+        -activebackground #356893 -activeforeground white -indicatormode svg
 bind . <Button-3> {::ttkmenu::popup .plotmenu %X %Y -style Plot.TPopupMenu}
 ```
+
+The default `canvas` mode draws indicators with canvas primitives. Use `svg` for antialiased
+indicators that follow the row foreground. Override individual shapes with `-checkimage`,
+`-radioimage` or `-arrowimage` and use `ttk::style map` for state-specific images.
 
 ## Adding a menubar
 
