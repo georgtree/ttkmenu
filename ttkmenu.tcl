@@ -1526,6 +1526,8 @@ oo::class create ::ttkmenu::private::Menubar {
         set Tag TtkmenuBar[namespace tail [self]]
         set Options [dict create -menu {} -style TMenubar -popupstyle TPopupMenu -keyboard 1 -delay 120 -bounds {}]
         canvas $W -borderwidth 0 -highlightthickness 0 -takefocus 0 -width 1 -height 1
+        # Receive theme changes even before the geometry manager first maps the bar.
+        winfo id $W
         set Top [winfo toplevel $W]
         set Canvas [namespace current]::surface
         rename ::$W $Canvas

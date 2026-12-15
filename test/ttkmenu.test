@@ -464,6 +464,22 @@ namespace eval ::tmtest {
     }
 }
 
+test ttkmenu-bar-8.0 {theme settings applied before the bar first maps update the headings} -setup {
+    ::tmtest::setup
+    menu .main -tearoff 0
+    .main add cascade -label File -menu .m
+    ttk::style configure Startup.TMenubar -xpadding 3
+    update
+    menubar .bar -menu .main -style Startup.TMenubar
+} -body {
+    set before [lindex [.bar bbox File] 2]
+    ttk::style configure Startup.TMenubar -xpadding 23
+    update idletasks
+    pack .bar -side top -fill x -before .input
+    ::tmtest::await {[winfo ismapped .bar]}
+    expr {[lindex [.bar bbox File] 2]-$before}
+} -cleanup ::tmtest::clearBar -result 40
+
 test ttkmenu-bar-8.1 {headings preserve original indices, local bounds and disabled state} -setup {
     ::tmtest::bar
 } -body {
