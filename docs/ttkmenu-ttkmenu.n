@@ -1,10 +1,12 @@
 '\"
 '\" '\" Copyright (c) George Yashin
 '\"
-.TH "ttkmenu" 3tcl 0\&.1 "ttkmenu" "ttkmenu package"
+.TH "ttkmenu" 3tcl 0\&.2 "ttkmenu" "ttkmenu package"
 .SH NAME
 ttkmenu - Commands in namespace ttkmenu
 .SH SYNOPSIS
+\fBmenubar\fP \fIpath -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-delay ms?\fP
+.br
 \fBpopup\fP \fImenu x y ?-style name? ?-delay ms? ?-bounds rectangle? ?-wait mode? ?-onclose prefix?\fP
 .br
 \fBposted\fP
@@ -57,11 +59,76 @@ the menu font\&.
 └─────────────────────┴────────────────────────────────┴─────────────────────────────────┘
 .fi
 .RE
+.SH MENUBARS
+.PP
+Create the heading model with a regular Tk menu\&. Pass the model to \fImenubar\fP and pack or grid
+the returned widget in any frame\&. Keep the original menus alive\&. The same submenu can also be
+passed to \fIpopup\fP\&. A dropdown is asynchronous on all platforms\&.
+.PP
+.RS 4n
+.nf
+menu \&.main -tearoff 0
+menu \&.main\&.file -tearoff 0
+\&.main\&.file add command -label Open -command {puts Open}
+\&.main add cascade -label File -underline 0 -menu \&.main\&.file
+\&.main add command -label Help -command {puts Help}
+ttkmenu::menubar \&.bar -menu \&.main
+pack \&.bar -side top -fill x
+.fi
+.RE
+.PP
+Heading indices refer to the underlying menu\&. A hidden tearoff still contributes to numbering\&.
+Use an integer, label pattern, end, active or none\&. An empty result indicates no heading\&.
+Coordinates are local to the widget\&.
+.PP
+.RS 4n
+.nf
+┌────────────────────────────┬──────────────────────────────────────────────────────────────┐
+│ Widget command             │ Result or action                                             │
+├────────────────────────────┼──────────────────────────────────────────────────────────────┤
+│ configure                  │ Return a dictionary of options and values\&.                   │
+│ configure option           │ Return the current value, as for cget option\&.                │
+│ configure option value \&.\&.\&. │ Update options, dismiss this dropdown and rebuild the bar\&.   │
+│ refresh                    │ Reread the heading model and style, closing this dropdown\&.   │
+│ post index                 │ Open a cascade or invoke an enabled command\&.                 │
+│ unpost                     │ Leave this bar without dismissing another bar's menu\&.        │
+│ activate index             │ Highlight a heading without posting\&. Use none to clear\&.      │
+│ index index                │ Return the numeric model index\&.                              │
+│ identify x y               │ Return the index under the pointer, including disabled rows\&. │
+│ bbox index                 │ Return the heading rectangle as x, y, width and height\&.      │
+└────────────────────────────┴──────────────────────────────────────────────────────────────┘
+.fi
+.RE
+.PP
+Use the widget's refresh command after editing headings or configuring the style directly\&.
+A theme change rebuilds the headings automatically\&. The child menu's -postcommand runs each
+time its heading opens\&. To update entries in an open dropdown use \fIrefresh\fP\&.
+.SS "HEADING STYLES"
+.PP
+The -style option selects TMenubar and -popupstyle selects TPopupMenu by default\&.
+TMenubar uses the same text, padding, font, separator and border options as the popup\&.
+Active colors apply to hover\&. The posted heading uses -selectedbackground and
+-selectedforeground, which default to the active colors\&.
+.SS "HEADING NAVIGATION"
+.PP
+Click a heading to open it\&. Moving to another enabled cascade switches dropdowns immediately\&.
+Clicking the posted heading or outside the menu dismisses it\&. The previous dropdown receives
+<<TtkmenuUnposted>> with reason switch while the presenter retains its grab and focus\&.
+.PP
+F10 enters or exits heading navigation\&. Alt plus an underlined letter opens its heading\&.
+Left and Right wrap over enabled headings\&. Down, Return or Space opens the active heading\&.
+Right opens a nested cascade first when one is selected\&. Left or Escape closes a nested
+cascade\&. Escape from a root dropdown returns to its heading\&. A second Escape restores focus\&.
+.PP
+Multiple bars can share a toplevel\&. Shortcuts prefer the bar whose parent most closely
+contains the focused widget\&. Creation order breaks ties\&. Set -keyboard false to opt an
+embedded bar out of toplevel shortcuts\&. Mouse access and dropdown navigation still work\&.
 .SH EVENTS
 .PP
-The original menu receives <<MenuSelect>> after its active index changes\&. Read it with
-$menu index active\&. Closing clears that index\&. The root receives <<TtkmenuUnposted>> after
-grab and focus restoration, before command invocation\&. A destroyed model cannot receive events\&.
+The original dropdown or context menu receives <<MenuSelect>> after its active index changes\&.
+Read it with $menu index active\&. Closing clears that index\&. On final dismissal the root receives
+<<TtkmenuUnposted>> after grab and focus restoration, before command invocation\&.
+A destroyed model cannot receive events\&.
 Use the close callback for guaranteed cleanup\&. The original menu stays unmapped, so bindings on
 its physical Map or Unmap events require adaptation\&.
 .SH NAVIGATION
@@ -71,6 +138,42 @@ Right opens a submenu\&. Left and Escape return to the parent, and Escape at the
 the menu\&. Return and Space invoke the active row\&. Underlined mnemonics and initial letters
 support keyboard selection\&. Use the wheel or Page Up and Page Down in tall menus\&.
 .SH COMMANDS
+.PP
+.RS -4n
+\fBmenubar\fR (::ttkmenu)
+.RE
+.PP
+Creates a horizontal menubar backed by an existing Tk menu\&.
+.RS 4n
+\fBmenubar\fP \fIpath -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-delay ms?\fP
+.br
+.RE
+.PP
+\fBParameters\fR
+.RS 4n
+.TP
+path
+Widget pathname to create\&.
+.TP
+-delay
+Nested cascade hover delay in milliseconds, default 200\&.
+.TP
+-keyboard
+Handle F10 and Alt mnemonics in this toplevel, default true\&.
+.TP
+-menu
+Required Tk menu containing the headings\&.
+.TP
+-popupstyle
+Dropdown style, default TPopupMenu\&.
+.TP
+-style
+Heading style, default TMenubar\&.
+.RE
+.PP
+\fBReturn value\fR
+.PP
+The new widget pathname\&.
 .PP
 .RS -4n
 \fBpopup\fR (::ttkmenu)

@@ -1,6 +1,6 @@
 # Run with wish after installation or with TCLLIBPATH pointing to the build directory.
 package require ttkmenu
-wm title . {ttkmenu 0.1  •  Waveforms}
+wm title . {ttkmenu 0.2  •  Waveforms}
 set dark 1
 set grid 1
 set width 2
@@ -24,6 +24,14 @@ proc Palette {} {
                 -bordercolor #cdd3dd -separatorcolor #d9dee5 -disabledforeground #838b97 \
                 -activebackground #3569a4 -activeforeground white -xpadding 9 -ypadding 5
     }
+    if {$dark} {
+        ttk::style configure Demo.TMenubar -background #464646 -foreground #ededed -activebackground #575757 \
+                -activeforeground white -selectedbackground #356893 -selectedforeground white -bordercolor #606060
+    } else {
+        ttk::style configure Demo.TMenubar -background #f5f6f7 -foreground #353b45 -activebackground #e0e6ed \
+                -activeforeground #353b45 -selectedbackground #3569a4 -selectedforeground white -bordercolor #cdd3dd
+    }
+    .menus refresh
     Draw
 }
 
@@ -90,16 +98,8 @@ proc ShowMenu {x y} {
     ttkmenu::popup .actions $x $y -style Demo.TPopupMenu
 }
 
-ttk::frame .bar -padding 8
-ttk::checkbutton .bar.dark -text {Dark palette} -variable ::dark -command Palette
-ttk::button .bar.menu -text {Open menu} -command {
-    ShowMenu [winfo rootx .bar.menu] [expr {[winfo rooty .bar.menu]+[winfo height .bar.menu]}]
-}
-pack .bar.dark -side left
-pack .bar.menu -side right
 canvas .plot -width 720 -height 360 -highlightthickness 0 -closeenough 5 -takefocus 1
 ttk::label .status -textvariable ::status -padding 9
-pack .bar -side top -fill x
 pack .status -side bottom -fill x
 pack .plot -fill both -expand 1
 menu .actions -tearoff 0 -postcommand Prepare
@@ -121,6 +121,17 @@ foreach n {1 2 3 4} {
 }
 .actions add checkbutton -label Grid -variable ::grid -accelerator Ctrl+G -command Draw
 .actions add checkbutton -label {Dark palette} -variable ::dark -command Palette
+# Share the selection-dependent action menu with the right-click binding.
+menu .main -tearoff 0
+.main add cascade -label File -underline 0 -menu [menu .main.file -tearoff 0]
+.main.file add command -label Exit -command {destroy .}
+.main add cascade -label Waveforms -underline 0 -menu .actions
+.main add cascade -label View -underline 0 -menu [menu .main.view -tearoff 0]
+.main.view add checkbutton -label Grid -variable ::grid -accelerator Ctrl+G -command Draw
+.main.view add checkbutton -label {Dark palette} -variable ::dark -command Palette
+ttkmenu::menubar .menus -menu .main -style Demo.TMenubar -popupstyle Demo.TPopupMenu
+pack .menus -side top -fill x -before .status
+
 bind .plot <Configure> Draw
 bind .plot <Button-3> {ShowMenu %X %Y}
 bind . <Control-g> {.actions invoke Grid}

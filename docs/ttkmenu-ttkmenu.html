@@ -20,7 +20,7 @@
     <script src="_static/js/theme.js"></script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
-    <link rel="prev" title="Themed context menus for Tk 9" href="ttkmenu.html" /> 
+    <link rel="prev" title="Themed context menus and menubars for Tk 9" href="ttkmenu.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -44,9 +44,10 @@
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
               <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
 <ul class="current">
-<li class="toctree-l1"><a class="reference internal" href="ttkmenu.html">Themed context menus for Tk 9</a><ul>
+<li class="toctree-l1"><a class="reference internal" href="ttkmenu.html">Themed context menus and menubars for Tk 9</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="ttkmenu.html#using-an-existing-menu">Using an existing menu</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ttkmenu.html#dark-theme-example">Dark theme example</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ttkmenu.html#adding-a-menubar">Adding a menubar</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ttkmenu.html#integration">Integration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ttkmenu.html#scope">Scope</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ttkmenu.html#building-and-testing">Building and testing</a></li>
@@ -58,9 +59,15 @@
 <li class="toctree-l2"><a class="reference internal" href="#quick-start">Quick start</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#ownership-and-lifetime">Ownership and lifetime</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#appearance">Appearance</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#menubars">Menubars</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#heading-styles">Heading styles</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#heading-navigation">Heading navigation</a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="#events">Events</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#navigation">Navigation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#commands">Commands</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#menubar"><code class="docutils literal notranslate"><span class="pre">menubar</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#popup"><code class="docutils literal notranslate"><span class="pre">popup</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#posted"><code class="docutils literal notranslate"><span class="pre">posted</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#refresh"><code class="docutils literal notranslate"><span class="pre">refresh</span></code></a></li>
@@ -176,11 +183,96 @@ the menu font.</p>
 </tbody>
 </table>
 </section>
+<section id="menubars">
+<span id="r-ttkmenu-menubars"></span><span id="r-3a3attkmenuqzmenubars"></span><h2>Menubars<a class="headerlink" href="#menubars" title="Link to this heading"></a></h2>
+<p>Create the heading model with a regular Tk menu. Pass the model to <a class="reference internal" href="#r-symbolqz3a3attkmenu3a3amenubar"><span class="std std-ref">menubar</span></a> and pack or grid
+the returned widget in any frame. Keep the original menus alive. The same submenu can also be
+passed to <a class="reference internal" href="#r-symbolqz3a3attkmenu3a3apopup"><span class="std std-ref">popup</span></a>. A dropdown is asynchronous on all platforms.</p>
+<div class="highlight-tcl notranslate"><div class="highlight"><pre><span></span><span class="nv">menu</span><span class="w"> </span>.main<span class="w"> </span><span class="o">-</span>tearoff<span class="w"> </span><span class="mi">0</span>
+<span class="nv">menu</span><span class="w"> </span>.main.file<span class="w"> </span><span class="o">-</span>tearoff<span class="w"> </span><span class="mi">0</span>
+<span class="nv">.main.file</span><span class="w"> </span>add<span class="w"> </span>command<span class="w"> </span><span class="o">-</span>label<span class="w"> </span>Open<span class="w"> </span><span class="o">-</span>command<span class="w"> </span><span class="k">{</span><span class="nb">puts</span><span class="w"> </span>Open<span class="k">}</span>
+<span class="nv">.main</span><span class="w"> </span>add<span class="w"> </span>cascade<span class="w"> </span><span class="o">-</span>label<span class="w"> </span>File<span class="w"> </span><span class="o">-</span>underline<span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="o">-</span>menu<span class="w"> </span>.main.file
+<span class="nv">.main</span><span class="w"> </span>add<span class="w"> </span>command<span class="w"> </span><span class="o">-</span>label<span class="w"> </span>Help<span class="w"> </span><span class="o">-</span>command<span class="w"> </span><span class="k">{</span><span class="nb">puts</span><span class="w"> </span>Help<span class="k">}</span>
+<span class="nv">ttkmenu</span><span class="o">::</span>menubar<span class="w"> </span>.bar<span class="w"> </span><span class="o">-</span>menu<span class="w"> </span>.main
+<span class="nv">pack</span><span class="w"> </span>.bar<span class="w"> </span><span class="o">-</span>side<span class="w"> </span>top<span class="w"> </span><span class="o">-</span>fill<span class="w"> </span>x
+</pre></div>
+</div>
+<p>Heading indices refer to the underlying menu. A hidden tearoff still contributes to numbering.
+Use an integer, label pattern, <code class="docutils literal notranslate"><span class="pre">end</span></code>, <code class="docutils literal notranslate"><span class="pre">active</span></code> or <code class="docutils literal notranslate"><span class="pre">none</span></code>. An empty result indicates no heading.
+Coordinates are local to the widget.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 50.0%" />
+<col style="width: 50.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Widget command</p></th>
+<th class="head"><p>Result or action</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">configure</span></code></p></td>
+<td><p>Return a dictionary of options and values.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">configure</span> <span class="pre">option</span></code></p></td>
+<td><p>Return the current value, as for <code class="docutils literal notranslate"><span class="pre">cget</span> <span class="pre">option</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">configure</span> <span class="pre">option</span> <span class="pre">value</span> <span class="pre">...</span></code></p></td>
+<td><p>Update options, dismiss this dropdown and rebuild the bar.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refresh</span></code></p></td>
+<td><p>Reread the heading model and style, closing this dropdown.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">post</span> <span class="pre">index</span></code></p></td>
+<td><p>Open a cascade or invoke an enabled command.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">unpost</span></code></p></td>
+<td><p>Leave this bar without dismissing another bar’s menu.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">activate</span> <span class="pre">index</span></code></p></td>
+<td><p>Highlight a heading without posting. Use <code class="docutils literal notranslate"><span class="pre">none</span></code> to clear.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">index</span> <span class="pre">index</span></code></p></td>
+<td><p>Return the numeric model index.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">identify</span> <span class="pre">x</span> <span class="pre">y</span></code></p></td>
+<td><p>Return the index under the pointer, including disabled rows.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bbox</span> <span class="pre">index</span></code></p></td>
+<td><p>Return the heading rectangle as x, y, width and height.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Use the widget’s <code class="docutils literal notranslate"><span class="pre">refresh</span></code> command after editing headings or configuring the style directly.
+A theme change rebuilds the headings automatically. The child menu’s <code class="docutils literal notranslate"><span class="pre">-postcommand</span></code> runs each
+time its heading opens. To update entries in an open dropdown use <a class="reference internal" href="#r-symbolqz3a3attkmenu3a3arefresh"><span class="std std-ref">refresh</span></a>.</p>
+<section id="heading-styles">
+<span id="r-ttkmenu-heading-styles"></span><span id="r-3a3attkmenuqzheading20styles"></span><h3>Heading styles<a class="headerlink" href="#heading-styles" title="Link to this heading"></a></h3>
+<p>The <code class="docutils literal notranslate"><span class="pre">-style</span></code> option selects TMenubar and <code class="docutils literal notranslate"><span class="pre">-popupstyle</span></code> selects TPopupMenu by default.
+TMenubar uses the same text, padding, font, separator and border options as the popup.
+Active colors apply to hover. The posted heading uses <code class="docutils literal notranslate"><span class="pre">-selectedbackground</span></code> and
+<code class="docutils literal notranslate"><span class="pre">-selectedforeground</span></code>, which default to the active colors.</p>
+</section>
+<section id="heading-navigation">
+<span id="r-ttkmenu-heading-navigation"></span><span id="r-3a3attkmenuqzheading20navigation"></span><h3>Heading navigation<a class="headerlink" href="#heading-navigation" title="Link to this heading"></a></h3>
+<p>Click a heading to open it. Moving to another enabled cascade switches dropdowns immediately.
+Clicking the posted heading or outside the menu dismisses it. The previous dropdown receives
+<code class="docutils literal notranslate"><span class="pre">&lt;&lt;TtkmenuUnposted&gt;&gt;</span></code> with reason <code class="docutils literal notranslate"><span class="pre">switch</span></code> while the presenter retains its grab and focus.</p>
+<p>F10 enters or exits heading navigation. Alt plus an underlined letter opens its heading.
+Left and Right wrap over enabled headings. Down, Return or Space opens the active heading.
+Right opens a nested cascade first when one is selected. Left or Escape closes a nested
+cascade. Escape from a root dropdown returns to its heading. A second Escape restores focus.</p>
+<p>Multiple bars can share a toplevel. Shortcuts prefer the bar whose parent most closely
+contains the focused widget. Creation order breaks ties. Set <code class="docutils literal notranslate"><span class="pre">-keyboard</span> <span class="pre">false</span></code> to opt an
+embedded bar out of toplevel shortcuts. Mouse access and dropdown navigation still work.</p>
+</section>
+</section>
 <section id="events">
 <span id="r-ttkmenu-events"></span><span id="r-3a3attkmenuqzevents"></span><h2>Events<a class="headerlink" href="#events" title="Link to this heading"></a></h2>
-<p>The original menu receives <code class="docutils literal notranslate"><span class="pre">&lt;&lt;MenuSelect&gt;&gt;</span></code> after its active index changes. Read it with
-<code class="docutils literal notranslate"><span class="pre">$menu</span> <span class="pre">index</span> <span class="pre">active</span></code>. Closing clears that index. The root receives <code class="docutils literal notranslate"><span class="pre">&lt;&lt;TtkmenuUnposted&gt;&gt;</span></code> after
-grab and focus restoration, before command invocation. A destroyed model cannot receive events.
+<p>The original dropdown or context menu receives <code class="docutils literal notranslate"><span class="pre">&lt;&lt;MenuSelect&gt;&gt;</span></code> after its active index changes.
+Read it with <code class="docutils literal notranslate"><span class="pre">$menu</span> <span class="pre">index</span> <span class="pre">active</span></code>. Closing clears that index. On final dismissal the root receives
+<code class="docutils literal notranslate"><span class="pre">&lt;&lt;TtkmenuUnposted&gt;&gt;</span></code> after grab and focus restoration, before command invocation.
+A destroyed model cannot receive events.
 Use the close callback for guaranteed cleanup. The original menu stays unmapped, so bindings on
 its physical Map or Unmap events require adaptation.</p>
 </section>
@@ -193,8 +285,36 @@ support keyboard selection. Use the wheel or Page Up and Page Down in tall menus
 </section>
 <section id="commands">
 <span id="r-ttkmenu-commands"></span><span id="r-3a3attkmenuqzcommands"></span><h2>Commands<a class="headerlink" href="#commands" title="Link to this heading"></a></h2>
+<section id="menubar">
+<span id="r-symbolqz3a3attkmenu3a3amenubar"></span><span id="index-1"></span><span id="index-0"></span><h3><code class="docutils literal notranslate"><span class="pre">menubar</span></code><a class="headerlink" href="#menubar" title="Link to this heading"></a></h3>
+<p>Creates a horizontal menubar backed by an existing Tk menu.</p>
+<pre class="literal-block"><strong>menubar</strong> <em>path -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-delay ms?</em></pre>
+<p class="rubric">Parameters</p>
+<dl class="field-list simple">
+<dt class="field-odd"><code class="docutils literal notranslate"><span class="pre">path</span></code><span class="colon">:</span></dt>
+<dd class="field-odd"><p>Widget pathname to create.</p>
+</dd>
+<dt class="field-even"><code class="docutils literal notranslate"><span class="pre">-delay</span></code><span class="colon">:</span></dt>
+<dd class="field-even"><p>Nested cascade hover delay in milliseconds, default 200.</p>
+</dd>
+<dt class="field-odd"><code class="docutils literal notranslate"><span class="pre">-keyboard</span></code><span class="colon">:</span></dt>
+<dd class="field-odd"><p>Handle F10 and Alt mnemonics in this toplevel, default true.</p>
+</dd>
+<dt class="field-even"><code class="docutils literal notranslate"><span class="pre">-menu</span></code><span class="colon">:</span></dt>
+<dd class="field-even"><p>Required Tk menu containing the headings.</p>
+</dd>
+<dt class="field-odd"><code class="docutils literal notranslate"><span class="pre">-popupstyle</span></code><span class="colon">:</span></dt>
+<dd class="field-odd"><p>Dropdown style, default TPopupMenu.</p>
+</dd>
+<dt class="field-even"><code class="docutils literal notranslate"><span class="pre">-style</span></code><span class="colon">:</span></dt>
+<dd class="field-even"><p>Heading style, default TMenubar.</p>
+</dd>
+</dl>
+<p class="rubric">Return value</p>
+<p>The new widget pathname.</p>
+</section>
 <section id="popup">
-<span id="r-symbolqz3a3attkmenu3a3apopup"></span><span id="index-1"></span><span id="index-0"></span><h3><code class="docutils literal notranslate"><span class="pre">popup</span></code><a class="headerlink" href="#popup" title="Link to this heading"></a></h3>
+<span id="r-symbolqz3a3attkmenu3a3apopup"></span><span id="index-3"></span><span id="index-2"></span><h3><code class="docutils literal notranslate"><span class="pre">popup</span></code><a class="headerlink" href="#popup" title="Link to this heading"></a></h3>
 <p>Displays a themed view of an existing Tk menu.</p>
 <pre class="literal-block"><strong>popup</strong> <em>menu x y ?-style name? ?-delay ms? ?-bounds rectangle? ?-wait mode? ?-onclose prefix?</em></pre>
 <p class="rubric">Parameters</p>
@@ -228,14 +348,14 @@ support keyboard selection. Use the wheel or Page Up and Page Down in tall menus
 <p>The root menu path, or the empty string for an empty menu.</p>
 </section>
 <section id="posted">
-<span id="r-symbolqz3a3attkmenu3a3aposted"></span><span id="index-3"></span><span id="index-2"></span><h3><code class="docutils literal notranslate"><span class="pre">posted</span></code><a class="headerlink" href="#posted" title="Link to this heading"></a></h3>
+<span id="r-symbolqz3a3attkmenu3a3aposted"></span><span id="index-5"></span><span id="index-4"></span><h3><code class="docutils literal notranslate"><span class="pre">posted</span></code><a class="headerlink" href="#posted" title="Link to this heading"></a></h3>
 <p>Queries the current popup.</p>
 <pre class="literal-block"><strong>posted</strong></pre>
 <p class="rubric">Return value</p>
 <p>Root menu pathname or an empty string.</p>
 </section>
 <section id="refresh">
-<span id="r-symbolqz3a3attkmenu3a3arefresh"></span><span id="index-5"></span><span id="index-4"></span><h3><code class="docutils literal notranslate"><span class="pre">refresh</span></code><a class="headerlink" href="#refresh" title="Link to this heading"></a></h3>
+<span id="r-symbolqz3a3attkmenu3a3arefresh"></span><span id="index-7"></span><span id="index-6"></span><h3><code class="docutils literal notranslate"><span class="pre">refresh</span></code><a class="headerlink" href="#refresh" title="Link to this heading"></a></h3>
 <p>Rereads the visible model after external entry or variable changes. Closes cascades.
 The root postcommand runs only at posting time.</p>
 <pre class="literal-block"><strong>refresh</strong></pre>
@@ -243,7 +363,7 @@ The root postcommand runs only at posting time.</p>
 <p>Nothing.</p>
 </section>
 <section id="unpost">
-<span id="r-symbolqz3a3attkmenu3a3aunpost"></span><span id="index-7"></span><span id="index-6"></span><h3><code class="docutils literal notranslate"><span class="pre">unpost</span></code><a class="headerlink" href="#unpost" title="Link to this heading"></a></h3>
+<span id="r-symbolqz3a3attkmenu3a3aunpost"></span><span id="index-9"></span><span id="index-8"></span><h3><code class="docutils literal notranslate"><span class="pre">unpost</span></code><a class="headerlink" href="#unpost" title="Link to this heading"></a></h3>
 <p>Dismisses the active popup and its cascades. Safe to call repeatedly.</p>
 <pre class="literal-block"><strong>unpost</strong></pre>
 <p class="rubric">Return value</p>
@@ -258,7 +378,7 @@ The root postcommand runs only at posting time.</p>
            </div>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
-        <a href="ttkmenu.html" class="btn btn-neutral float-left" title="Themed context menus for Tk 9" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="ttkmenu.html" class="btn btn-neutral float-left" title="Themed context menus and menubars for Tk 9" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
     </div>
 
   <hr/>

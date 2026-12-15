@@ -1,6 +1,6 @@
-# Themed context menus for Tk 9
+# Themed context menus and menubars for Tk 9
 
-ttkmenu 0.1 displays an existing Tk menu in a temporary canvas popup. The application keeps its menu commands, variables
+ttkmenu 0.2 displays an existing Tk menu in a temporary canvas popup. The application keeps its menu commands, variables
 and submenus. The popup draws its own border, disabled text, indicators and arrows using colors from the current ttk
 theme. No compiled menu extension is required.
 
@@ -33,6 +33,23 @@ ttk::style configure Plot.TPopupMenu -background #373737 -foreground #ededed\
 bind . <Button-3> {::ttkmenu::popup .plotmenu %X %Y -style Plot.TPopupMenu}
 ```
 
+## Adding a menubar
+
+Create your usual Tk menu hierarchy. Pack the themed bar in the main window or an embedded frame.
+The following example shares the context menu above with a Waveforms heading.
+
+```tcl
+menu .main -tearoff 0
+.main add cascade -label Waveforms -underline 0 -menu .plotmenu
+.main add command -label Help -command {puts Help}
+ttkmenu::menubar .bar -menu .main -style TMenubar -popupstyle Plot.TPopupMenu
+pack .bar -side top -fill x
+```
+
+Use F10 to navigate the headings or Alt+W to open Waveforms. Click a heading and move across the bar
+to switch dropdowns. Set `-keyboard false` on an embedded bar to leave shortcuts to the main bar.
+After changing headings, call `.bar refresh`. Dropdowns read their own entries each time they open.
+
 ## Integration
 
 The model receives `<<MenuSelect>>` for hover previews. The popup releases its grab before invoking a command. For
@@ -45,14 +62,14 @@ particular monitor, supply its usable rectangle with `-bounds`.
 
 ## Scope
 
-Version 0.1 supports single-column context menus, nested cascades, commands, separators, checkbuttons, radiobuttons,
+Version 0.2 supports single-column context menus, nested cascades, commands, separators, checkbuttons, radiobuttons,
 images, keyboard navigation and vertical scrolling. Accelerators are displayed as hints.  Bind the corresponding
 shortcuts in the application. Colors come from the popup style and images occupy a leading column. Tearoff handles are
 skipped.
 
-The presenter separates menu reading, measurement, drawing and interaction. A future menubar could reuse the same popup
-tree and add heading navigation. This version does not implement a menubar, native menu accessibility or full
-compatibility with every Tk menu option.
+Menubars support a single horizontal row. Headings that exceed the available width are clipped.
+Native menu accessibility, automatic overflow and full compatibility with every Tk menu option
+are outside the scope of this release.
 
 ## Building and testing
 
@@ -62,7 +79,7 @@ path.
 
 ```sh
 prefix=/path/to/tcltk
-./configure --prefix="$prefix" --with-tcl="$prefix/lib" --with-tk="$prefix/lib"
+./configure --prefix="$prefix" --exec-prefix="$prefix" --with-tcl="$prefix/lib" --with-tk="$prefix/lib"
 make
 make test
 make shell SCRIPT=examples/waveforms.tcl

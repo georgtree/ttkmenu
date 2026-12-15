@@ -4,7 +4,7 @@ package require Tk 9.0-
 package require argparse
 
 namespace eval ::ttkmenu {
-    namespace export popup posted unpost refresh
+    namespace export popup posted unpost refresh menubar
     variable Session {}
     variable Serial 0
     variable _ruff_ns_opts {
@@ -47,10 +47,67 @@ namespace eval ::ttkmenu {
         | `-xpadding`            | Font size                        | Horizontal spacing              |
         | `-ypadding`            | Font size                        | Vertical spacing                |
 
+        ## Menubars
+        Create the heading model with a regular Tk menu. Pass the model to [menubar] and pack or grid
+        the returned widget in any frame. Keep the original menus alive. The same submenu can also be
+        passed to [popup]. A dropdown is asynchronous on all platforms.
+
+        ```tcl
+        menu .main -tearoff 0
+        menu .main.file -tearoff 0
+        .main.file add command -label Open -command {puts Open}
+        .main add cascade -label File -underline 0 -menu .main.file
+        .main add command -label Help -command {puts Help}
+        ttkmenu::menubar .bar -menu .main
+        pack .bar -side top -fill x
+        ```
+
+        Heading indices refer to the underlying menu. A hidden tearoff still contributes to numbering.
+        Use an integer, label pattern, `end`, `active` or `none`. An empty result indicates no heading.
+        Coordinates are local to the widget.
+
+        | Widget command                 | Result or action                                               |
+        |--------------------------------|----------------------------------------------------------------|
+        | `configure`                    | Return a dictionary of options and values.                     |
+        | `configure option`             | Return the current value, as for `cget option`.                |
+        | `configure option value ...`   | Update options, dismiss this dropdown and rebuild the bar.     |
+        | `refresh`                      | Reread the heading model and style, closing this dropdown.     |
+        | `post index`                   | Open a cascade or invoke an enabled command.                   |
+        | `unpost`                       | Leave this bar without dismissing another bar's menu.          |
+        | `activate index`               | Highlight a heading without posting. Use `none` to clear.      |
+        | `index index`                  | Return the numeric model index.                                |
+        | `identify x y`                 | Return the index under the pointer, including disabled rows.   |
+        | `bbox index`                   | Return the heading rectangle as x, y, width and height.        |
+
+        Use the widget's `refresh` command after editing headings or configuring the style directly.
+        A theme change rebuilds the headings automatically. The child menu's `-postcommand` runs each
+        time its heading opens. To update entries in an open dropdown use [refresh].
+
+        ### Heading styles
+        The `-style` option selects TMenubar and `-popupstyle` selects TPopupMenu by default.
+        TMenubar uses the same text, padding, font, separator and border options as the popup.
+        Active colors apply to hover. The posted heading uses `-selectedbackground` and
+        `-selectedforeground`, which default to the active colors.
+
+        ### Heading navigation
+        Click a heading to open it. Moving to another enabled cascade switches dropdowns immediately.
+        Clicking the posted heading or outside the menu dismisses it. The previous dropdown receives
+        `<<TtkmenuUnposted>>` with reason `switch` while the presenter retains its grab and focus.
+
+        F10 enters or exits heading navigation. Alt plus an underlined letter opens its heading.
+        Left and Right wrap over enabled headings. Down, Return or Space opens the active heading.
+        Right opens a nested cascade first when one is selected. Left or Escape closes a nested
+        cascade. Escape from a root dropdown returns to its heading. A second Escape restores focus.
+
+        Multiple bars can share a toplevel. Shortcuts prefer the bar whose parent most closely
+        contains the focused widget. Creation order breaks ties. Set `-keyboard false` to opt an
+        embedded bar out of toplevel shortcuts. Mouse access and dropdown navigation still work.
+
         ## Events
-        The original menu receives `<<MenuSelect>>` after its active index changes. Read it with
-        `$menu index active`. Closing clears that index. The root receives `<<TtkmenuUnposted>>` after
-        grab and focus restoration, before command invocation. A destroyed model cannot receive events.
+        The original dropdown or context menu receives `<<MenuSelect>>` after its active index changes.
+        Read it with `$menu index active`. Closing clears that index. On final dismissal the root receives
+        `<<TtkmenuUnposted>>` after grab and focus restoration, before command invocation.
+        A destroyed model cannot receive events.
         Use the close callback for guaranteed cleanup. The original menu stays unmapped, so bindings on
         its physical Map or Unmap events require adaptation.
 
@@ -61,6 +118,8 @@ namespace eval ::ttkmenu {
         support keyboard selection. Use the wheel or Page Up and Page Down in tall menus.
     }
 }
+
+namespace eval ::ttkmenu::private {}
 
 ### Public commands
 
@@ -76,8 +135,6 @@ proc ::ttkmenu::popup {args} {
     #  -onclose - Command prefix called once with the root menu path and the dismissal reason.
     # Returns: The root menu path, or the empty string for an empty menu.
     # Synopsis: menu x y ?-style name? ?-delay ms? ?-bounds rectangle? ?-wait mode? ?-onclose prefix?
-    variable Session
-    variable Serial
     argparse -pfirst -help {Display a themed context menu} {
         {menu -help {Existing Tk menu}}
         {x -type integer -help {Root X coordinate}}
@@ -99,6 +156,13 @@ proc ::ttkmenu::popup {args} {
     } elseif {![string is boolean -strict $wait]} {
         return -code error "-wait must be auto or a boolean"
     }
+    return [::ttkmenu::private::Post $menu $x $y $style $delay $bounds $wait $onclose {}]
+}
+
+proc ::ttkmenu::private::Post {menu x y style delay bounds wait onclose bar} {
+    # Share session ownership between context menus and dropdowns.
+    variable ::ttkmenu::Session
+    variable ::ttkmenu::Serial
     if {![llength $bounds]} {
         set bounds [list [winfo vrootx $menu] [winfo vrooty $menu] [winfo vrootwidth $menu] [winfo vrootheight $menu]]
     }
@@ -111,13 +175,13 @@ proc ::ttkmenu::popup {args} {
     if {$Session ne {}} {
         $Session close replace
         if {$Session ne {}} {
-            return [posted]
+            return [::ttkmenu::posted]
         }
     }
     while {[winfo exists .ttkmenu[incr Serial]]} {
         # Skip window names already owned by the application.
     }
-    set session [::ttkmenu::private::Presenter new $menu .ttkmenu$Serial $style $delay $bounds $onclose]
+    set session [::ttkmenu::private::Presenter new $menu .ttkmenu$Serial $style $delay $bounds $onclose $bar]
     set Session $session
     try {
         set window [$session start $x $y]
@@ -167,7 +231,6 @@ proc ::ttkmenu::refresh {} {
     return
 }
 
-namespace eval ::ttkmenu::private {}
 
 ### Menu model
 
@@ -326,6 +389,17 @@ proc ::ttkmenu::private::Fit {face text space} {
     return "[string range $text 0 $lo-1]…"
 }
 
+proc ::ttkmenu::private::PaintLabel {c labelX y label face fg u {tag {}}} {
+    # Use identical mnemonic geometry on the heading strip and dropdowns.
+    $c create text $labelX $y -anchor w -text $label -font $face -fill $fg -tags $tag
+    if {$u ne {} && $u >= 0 && $u < [string length $label]} {
+        set start [expr {$labelX+[font measure $face [string range $label 0 $u-1]]}]
+        set base [expr {$y+[font metrics $face -ascent]-[font metrics $face -linespace]/2+1}]
+        $c create line $start $base [expr {$start+[font measure $face [string index $label $u]]}] $base -fill $fg\
+                -tags $tag
+    }
+}
+
 proc ::ttkmenu::private::PaintRow {view number} {
     # Redraw one row. Disabled labels use one flat color on every window system.
     dict with view {}
@@ -370,14 +444,7 @@ proc ::ttkmenu::private::PaintRow {view number} {
     }
     set face [dict get $row face]
     set label [::ttkmenu::private::Fit $face [dict get $row -label] $labelSpace]
-    $c create text $labelX $y -anchor w -text $label -font $face -fill $fg -tags $tag
-    set u [dict get $row -underline]
-    if {$u ne {} && $u >= 0 && $u < [string length $label]} {
-        set start [expr {$labelX+[font measure $face [string range $label 0 $u-1]]}]
-        set base [expr {$y+[font metrics $face -ascent]-[font metrics $face -linespace]/2+1}]
-        $c create line $start $base [expr {$start+[font measure $face [string index $label $u]]}] $base -fill $fg\
-                -tags $tag
-    }
+    ::ttkmenu::private::PaintLabel $c $labelX $y $label $face $fg [dict get $row -underline] $tag
     $c create text $keyX $y -anchor e -text [dict get $row -accelerator] -font $face -fill $fg -tags $tag
     if {$type eq {cascade}} {
         set x [expr {$width-$xpadding-$unit/2}]
@@ -388,9 +455,10 @@ proc ::ttkmenu::private::PaintRow {view number} {
 
 oo::class create ::ttkmenu::private::Presenter {
     variable Root Window Style Delay Bounds OnClose Stack Tag Timer RefreshTimer Previous Focus GrabMode Closing
-    variable Origin Armed SwitchTimer
+    variable Origin Armed SwitchTimer Bar
 
-    constructor {menu window style delay bounds onclose} {
+    constructor {menu window style delay bounds onclose bar} {
+        set Bar $bar
         set Root $menu
         set Window $window
         set Style $style
@@ -411,6 +479,46 @@ oo::class create ::ttkmenu::private::Presenter {
     method root {} {
         # Returns: The caller-owned root menu.
         return $Root
+    }
+
+    method owner {} {
+        # Returns: The owning menubar object or an empty string for context menus.
+        return $Bar
+    }
+
+    method change {menu x y} {
+        # Keep the root surface, grab and original focus while switching headings.
+        after cancel $RefreshTimer
+        set RefreshTimer {}
+        my Trim 0 1
+        if {$Closing} {
+            return
+        }
+        set old $Root
+        set Root $menu
+        if {[winfo exists $old]} {
+            event generate $old <<TtkmenuUnposted>> -data switch
+        }
+        if {$Closing} {
+            return
+        }
+        set Origin [list $x $y]
+        set Armed 0
+        try {
+            if {![my Open $Root $x $y] && !$Closing} {
+                my close empty
+            }
+        } on error {message options} {
+            if {!$Closing} {
+                my close error
+            }
+            return -options $options $message
+        }
+    }
+
+    method first {} {
+        # Select the first enabled entry for keyboard posting.
+        my Move Home
     }
 
     method start {x y} {
@@ -462,7 +570,13 @@ oo::class create ::ttkmenu::private::Presenter {
         if {$reason ne {focus} && $Focus ne {} && [winfo exists $Focus] && [winfo viewable $Focus]} {
             focus $Focus
         }
+        if {$Bar ne {} && [info object isa object $Bar]} {
+            $Bar dismissed
+        }
         my Trim 0
+        if {[winfo exists $Window]} {
+            destroy $Window
+        }
         try {
             if {[winfo exists $Root]} {
                 event generate $Root <<TtkmenuUnposted>> -data $reason
@@ -550,6 +664,12 @@ oo::class create ::ttkmenu::private::Presenter {
         set width [dict get $view width]
         set height [dict get $view height]
         lassign $Bounds left top bw bh
+        if {!$depth && $Bar ne {} && $y+$height+2 > $top+$bh} {
+            set above [expr {[$Bar top]-$height-2}]
+            if {$above >= $top} {
+                set y $above
+            }
+        }
         if {$depth && $x+$width+2 > $left+$bw} {
             set parent [dict get [lindex $Stack end] window]
             set x [expr {[winfo rootx $parent]-$width-2}]
@@ -561,7 +681,11 @@ oo::class create ::ttkmenu::private::Presenter {
             wm withdraw $window
             wm overrideredirect $window 1
             catch {wm attributes $window -type popup_menu}
-            set owner [winfo toplevel [winfo parent $Root]]
+            if {$Bar ne {}} {
+                set owner [$Bar toplevel]
+            } else {
+                set owner [winfo toplevel [winfo parent $Root]]
+            }
             if {[winfo viewable $owner]} {
                 wm transient $window $owner
             }
@@ -585,7 +709,7 @@ oo::class create ::ttkmenu::private::Presenter {
         return 1
     }
 
-    method Trim {count} {
+    method Trim {count {keepRoot 0}} {
         # Tear down descendants from the leaf upwards and release their model bindings.
         after cancel $Timer
         after cancel $SwitchTimer
@@ -602,7 +726,9 @@ oo::class create ::ttkmenu::private::Presenter {
                     event generate $menu <<MenuSelect>>
                 }
             }
-            destroy [dict get $view window]
+            if {!$keepRoot || [llength $Stack]} {
+                destroy [dict get $view window]
+            }
         }
     }
 
@@ -639,6 +765,9 @@ oo::class create ::ttkmenu::private::Presenter {
         }
         if {!$depth} {
             bind $window <KeyPress> "[namespace code {my Key %K %A}]; break"
+            if {$Bar ne {} && [$Bar cget -keyboard]} {
+                bind $window <Alt-KeyPress> "[namespace code {my HeadingKey %K %A}]; break"
+            }
             bind $window <Destroy> [namespace code {my SurfaceGone %W}]
             bind $window <FocusOut> [namespace code {my LostFocus %d}]
             bind $window <<ThemeChanged>> [namespace code {my ScheduleRefresh %W}]
@@ -786,6 +915,9 @@ oo::class create ::ttkmenu::private::Presenter {
         set SwitchTimer {}
         lassign [my Hit $x $y] depth number
         if {$depth < 0} {
+            if {$Bar ne {} && [$Bar pointer $action $x $y]} {
+                return
+            }
             if {$action ne {motion}} {
                 my close outside
             } else {
@@ -879,15 +1011,46 @@ oo::class create ::ttkmenu::private::Presenter {
         my Select $depth $idx
     }
 
+    method HeadingKey {key char} {
+        # The popup has focus, so the owning toplevel cannot see its Alt shortcuts.
+        if {![$Bar shortcut $key] && !$Closing} {
+            my Key $key $char
+        }
+    }
+
     method Key {key char} {
         # Route navigation and mnemonic input to the deepest open model.
         after cancel $Timer
         after cancel $SwitchTimer
         set Timer {}
+        if {![llength $Stack]} {
+            return
+        }
         set depth [expr {[llength $Stack]-1}]
         set view [lindex $Stack end]
         set idx [dict get $view active]
+        if {$Bar ne {} && !$depth} {
+            if {$key eq {Escape}} {
+                set bar $Bar
+                set index [$bar index active]
+                my close cancel
+                if {[info object isa object $bar] && $::ttkmenu::Session eq {}} {
+                    $bar navigate $index
+                }
+                return
+            }
+            if {$key eq {Left} || ($key eq {Right} && ($idx < 0 ||
+                    [dict get [lindex [dict get $view rows] $idx] type] ne {cascade}))} {
+                $Bar step $key 1
+                return
+            }
+        }
         switch -- $key {
+            F10 {
+                if {$Bar ne {}} {
+                    my close cancel
+                }
+            }
             Escape -
             Left {
                 if {$depth} {
@@ -950,4 +1113,564 @@ oo::class create ::ttkmenu::private::Presenter {
     }
 }
 
-package provide ttkmenu 0.1
+
+### Menubar creation and toplevel shortcuts
+proc ::ttkmenu::menubar {path args} {
+    # Creates a horizontal menubar backed by an existing Tk menu.
+    #  path - Widget pathname to create.
+    #  -menu - Required Tk menu containing the headings.
+    #  -style - Heading style, default TMenubar.
+    #  -popupstyle - Dropdown style, default TPopupMenu.
+    #  -keyboard - Handle F10 and Alt mnemonics in this toplevel, default true.
+    #  -delay - Nested cascade hover delay in milliseconds, default 200.
+    # Returns: The new widget pathname.
+    # Synopsis: path -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-delay ms?
+    if {[winfo exists $path] || [namespace which -command ::$path] ne {}} {
+        return -code error "window or command \"$path\" already exists"
+    }
+    ::ttkmenu::private::Menubar new $path {*}$args
+    return $path
+}
+
+namespace eval ::ttkmenu::private {
+    variable Bars {}
+}
+
+proc ::ttkmenu::private::Register {top bar add} {
+    # Share one shortcut dispatcher among the bars in each toplevel.
+    variable Bars
+    if {$add} {
+        dict lappend Bars $top $bar
+        if {[llength [dict get $Bars $top]] > 1} {
+            return
+        }
+    } else {
+        if {![dict exists $Bars $top]} {
+            return
+        }
+        set remaining [lsearch -all -inline -not -exact [dict get $Bars $top] $bar]
+        if {[llength $remaining]} {
+            dict set Bars $top $remaining
+            return
+        }
+        dict unset Bars $top
+        if {![winfo exists $top]} {
+            return
+        }
+    }
+    foreach pattern {<F10> <Alt-KeyPress>} {
+        set script {if {[::ttkmenu::private::Shortcut %W %K]} {break}}
+        if {$add} {
+            bind $top $pattern +$script
+        } else {
+            set lines [split [bind $top $pattern] \n]
+            bind $top $pattern [join [lsearch -all -inline -not -exact $lines $script] \n]
+        }
+    }
+}
+
+proc ::ttkmenu::private::Shortcut {widget key} {
+    # Prefer the bar nearest to the focused widget, then creation order.
+    variable Bars
+    set top [winfo toplevel $widget]
+    if {![dict exists $Bars $top]} {
+        return 0
+    }
+    set candidates {}
+    foreach bar [dict get $Bars $top] {
+        set rank [$bar rank $widget]
+        if {$rank >= 0} {
+            lappend candidates [list $rank $bar]
+        }
+    }
+    foreach item [lsort -integer -index 0 $candidates] {
+        if {[[lindex $item 1] shortcut $key]} {
+            return 1
+        }
+    }
+    return 0
+}
+
+oo::class create ::ttkmenu::private::Menubar {
+    variable W Top Canvas Options Rows Palette Active Selected Previous Tag Height
+
+    constructor {path args} {
+        # Keep the Tk window and expose only the documented widget commands.
+        set W $path
+        set Active {}
+        set Selected {}
+        set Previous {}
+        set Rows {}
+        set Tag TtkmenuBar[namespace tail [self]]
+        set Options [dict create -menu {} -style TMenubar -popupstyle TPopupMenu -keyboard 1 -delay 200]
+        canvas $W -borderwidth 0 -highlightthickness 0 -takefocus 0 -width 1 -height 1
+        set Top [winfo toplevel $W]
+        set Canvas [namespace current]::surface
+        rename ::$W $Canvas
+        interp alias {} ::$W {} [self] dispatch
+        my Configure {*}$args
+        bind $W <Destroy> [namespace code {my destroy}]
+        bind $W <Configure> [namespace code {$Canvas coords border 0 [expr {$Height-1}] %w [expr {$Height-1}]}]
+        bind $W <Unmap> [namespace code {my unpost}]
+        bind $W <Motion> [namespace code {my pointer motion %X %Y}]
+        bind $W <Leave> [namespace code {my Leave}]
+        bind $W <ButtonPress-1> [namespace code {my pointer press %X %Y}]
+        bind $W <ButtonRelease-1> [namespace code {my pointer release %X %Y}]
+        bind $W <KeyPress> [namespace code {my Key %K}]
+        bind $W <FocusOut> [namespace code {my Leave}]
+        bind $W <<ThemeChanged>> [namespace code {my refresh}]
+        bind $Tag <Destroy> [namespace code {my Detached}]
+        ::ttkmenu::private::Register $Top [self] 1
+    }
+
+    destructor {
+        # Detach from the model and remove only this widget's shortcut registration.
+        if {![info exists Canvas]} {
+            return
+        }
+        ::ttkmenu::private::Register $Top [self] 0
+        bind $Tag <Destroy> {}
+        my Detach
+        if {[my Owns]} {
+            ::ttkmenu::unpost
+        }
+        if {[winfo exists $W]} {
+            bind $W <Destroy> {}
+            destroy $W
+        }
+        interp alias {} ::$W {}
+    }
+
+    method dispatch {command args} {
+        # Forward widget commands without exposing the controller object.
+        switch -- $command {
+            cget - configure - refresh - post - unpost - activate - index - identify - bbox {
+                return [my $command {*}$args]
+            }
+            default {
+                return -code error "unknown menubar command \"$command\""
+            }
+        }
+    }
+
+    ### Widget methods
+    method cget {option} {
+        # Returns: The current value of a widget option.
+        return [dict get $Options $option]
+    }
+
+    method configure {args} {
+        # Query the option dictionary or change one or more option values.
+        if {![llength $args]} {
+            return $Options
+        }
+        if {[llength $args] == 1} {
+            return [my cget [lindex $args 0]]
+        }
+        my Configure {*}$args
+    }
+
+    method refresh {} {
+        # Rebuild heading geometry after changes to the menu or theme.
+        my unpost
+        my Measure
+    }
+
+    method index {index} {
+        # Return an original menu index, skipping hidden tearoff handles.
+        switch -- $index {
+            active {
+                return $Active
+            }
+            none {
+                return {}
+            }
+        }
+        set menu [my cget -menu]
+        if {$menu eq {}} {
+            return {}
+        }
+        set i [$menu index $index]
+        if {[dict exists $Rows $i]} {
+            return $i
+        }
+        return {}
+    }
+
+    method bbox {index} {
+        # Returns: Heading bounds as local x, y, width and height.
+        set i [my index $index]
+        if {$i eq {}} {
+            return {}
+        }
+        set row [dict get $Rows $i]
+        return [list [dict get $row x] 0 [dict get $row width] $Height]
+    }
+
+    method identify {x y} {
+        # Returns: Heading at local coordinates, including disabled headings.
+        if {$y >= 0 && $y < $Height && $x >= 0 && $x < [winfo width $W]} {
+            dict for {i row} $Rows {
+                if {$x < [dict get $row x]+[dict get $row width]} {
+                    return $i
+                }
+            }
+        }
+        return {}
+    }
+
+    method activate {index} {
+        # Highlight an enabled heading without posting its menu.
+        set i [my index $index]
+        if {![my Enabled $i]} {
+            set i {}
+        }
+        if {$Active ne $i} {
+            set Active $i
+            my Draw
+        }
+    }
+
+    method post {index} {
+        # Open a cascade or invoke a top-level command.
+        my Open [my index $index] 0
+    }
+
+    method unpost {} {
+        # Dismiss only this bar's dropdown and leave keyboard navigation.
+        if {[my Owns]} {
+            ::ttkmenu::unpost
+        }
+        my Restore
+        my dismissed
+    }
+
+    ### Model and style management
+
+    method Configure {args} {
+        # Validate all options before detaching the previous model.
+        if {[llength $args] % 2} {
+            return -code error {expected option/value pairs}
+        }
+        set next $Options
+        foreach {key value} $args {
+            if {![dict exists $Options $key]} {
+                return -code error "unknown option \"$key\""
+            }
+            dict set next $key $value
+        }
+        set menu [dict get $next -menu]
+        if {![winfo exists $menu] || [winfo class $menu] ne {Menu}} {
+            return -code error {expected -menu to name an existing Tk menu}
+        }
+        if {![string is boolean -strict [dict get $next -keyboard]]} {
+            return -code error {-keyboard must be boolean}
+        }
+        set delay [dict get $next -delay]
+        if {![string is integer -strict $delay] || $delay < 0} {
+            return -code error {-delay must be a nonnegative integer}
+        }
+        my unpost
+        my Detach
+        set Options $next
+        winfo id $menu
+        bindtags $menu [linsert [bindtags $menu] 0 $Tag]
+        my Measure
+    }
+
+    method Detach {} {
+        # Remove the destruction observer without altering application bindings.
+        set menu [my cget -menu]
+        if {$menu ne {} && [winfo exists $menu]} {
+            bindtags $menu [lsearch -all -inline -not -exact [bindtags $menu] $Tag]
+        }
+    }
+
+    method Detached {} {
+        # Keep the widget available for attaching a replacement model.
+        dict set Options -menu {}
+        set Rows {}
+        my unpost
+        $Canvas delete all
+    }
+
+    method Measure {} {
+        # Align headings with a common height while preserving the model indices.
+        set menu [my cget -menu]
+        if {$menu eq {}} {
+            return
+        }
+        set style [my cget -style]
+        set Palette [::ttkmenu::private::Palette $style $menu]
+        foreach key {background foreground} {
+            dict set Palette selected$key [ttk::style lookup $style -selected$key {} [dict get $Palette active$key]]
+        }
+        dict with Palette {}
+        set Rows {}
+        set x 0
+        set Height $unit
+        foreach row [::ttkmenu::private::ReadRows $menu] {
+            set width [expr {2*$xpadding+1}]
+            if {[dict get $row type] ne {separator}} {
+                set face [dict get $row -font]
+                if {$face eq {}} {
+                    set face $font
+                }
+                dict set row face $face
+                incr width [font measure $face [dict get $row -label]]
+                set Height [expr {max($Height,[font metrics $face -linespace])}]
+                set icon [dict get $row -image]
+                if {$icon ne {}} {
+                    incr width [expr {[image width $icon]+$xpadding}]
+                    set Height [expr {max($Height,[image height $icon])}]
+                }
+            }
+            dict set row x $x
+            dict set row width $width
+            dict set Rows [dict get $row index] $row
+            incr x $width
+        }
+        incr Height [expr {2*$ypadding+1}]
+        $Canvas configure -width [expr {max(1,$x)}] -height $Height -background $background
+        my Draw
+    }
+
+    method Draw {} {
+        # Paint hover and posted states separately, including the mnemonic underline.
+        if {![info exists Palette] || ![info exists Height] || ![winfo exists $W]} {
+            return
+        }
+        dict with Palette {}
+        $Canvas delete all
+        set y [expr {$Height/2}]
+        dict for {i row} $Rows {
+            set x [dict get $row x]
+            set end [expr {$x+[dict get $row width]}]
+            if {[dict get $row type] eq {separator}} {
+                incr x $xpadding
+                $Canvas create line $x $ypadding $x [expr {$Height-$ypadding}] -fill $separatorcolor
+                continue
+            }
+            set fg $foreground
+            if {![dict get $row enabled]} {
+                set fg $disabledforeground
+            } elseif {$i eq $Selected || $i eq $Active} {
+                set state [expr {$i eq $Selected ? {selected} : {active}}]
+                set fg [dict get $Palette ${state}foreground]
+                $Canvas create rectangle $x 0 $end $Height -fill [dict get $Palette ${state}background] -outline {}
+            }
+            incr x $xpadding
+            set icon [dict get $row -image]
+            if {$icon ne {}} {
+                $Canvas create image $x $y -anchor w -image $icon
+                incr x [expr {[image width $icon]+$xpadding}]
+            }
+            set face [dict get $row face]
+            set label [dict get $row -label]
+            ::ttkmenu::private::PaintLabel $Canvas $x $y $label $face $fg [dict get $row -underline]
+        }
+        $Canvas create line 0 [expr {$Height-1}] [winfo width $W] [expr {$Height-1}] -fill $bordercolor -tags border
+    }
+
+    ### Interaction with the shared popup presenter
+
+    method Owns {} {
+        # Check ownership before changing a shared popup session.
+        set session $::ttkmenu::Session
+        return [expr {$session ne {} && [$session owner] eq [self]}]
+    }
+
+    method top {} {
+        # Returns: Root coordinate for upward placement.
+        return [winfo rooty $W]
+    }
+
+    method toplevel {} {
+        # Returns: The bar's toplevel, independent of the model's parent.
+        return $Top
+    }
+
+    method Enabled {i} {
+        # Skip disabled headings and separators.
+        return [expr {[dict exists $Rows $i] && [dict get $Rows $i enabled]}]
+    }
+
+    method dismissed {} {
+        # Clear the posted appearance when the presenter releases the grab.
+        set Selected {}
+        set Active {}
+        my Draw
+    }
+
+    method Open {i keyboard} {
+        # Switch menus in the current session or begin a new asynchronous session.
+        if {![my Enabled $i]} {
+            return
+        }
+        set menu [my cget -menu]
+        if {[$menu index end] in {{} none} || [$menu index end] < $i ||\
+                    [$menu type $i] ne [dict get $Rows $i type] || [$menu entrycget $i -state] eq {disabled} ||\
+                    [$menu entrycget $i -label] ne [dict get $Rows $i -label]} {
+            my refresh
+            return
+        }
+        if {[$menu type $i] ne {cascade}} {
+            my unpost
+            $menu invoke $i
+            return
+        }
+        set child [$menu entrycget $i -menu]
+        if {![winfo exists $child]} {
+            return
+        }
+        my Restore
+        set x [expr {[winfo rootx $W]+[dict get $Rows $i x]}]
+        set y [expr {[my top]+[winfo height $W]}]
+        set Active $i
+        set Selected $i
+        my Draw
+        if {[my Owns]} {
+            $::ttkmenu::Session change $child $x $y
+        } else {
+            ::ttkmenu::private::Post $child $x $y [my cget -popupstyle] [my cget -delay] {} 0 {} [self]
+        }
+        if {$keyboard && [winfo exists $W] && [my Owns]} {
+            $::ttkmenu::Session first
+        }
+    }
+
+    method pointer {action x y} {
+        # Use root coordinates for both ordinary and grab-redirected events.
+        set x [expr {$x-[winfo rootx $W]}]
+        set y [expr {$y-[winfo rooty $W]}]
+        if {$x < 0 || $y < 0 || $x >= [winfo width $W] || $y >= [winfo height $W]} {
+            return 0
+        }
+        set i [my identify $x $y]
+        if {![my Enabled $i]} {
+            if {![my Owns]} {
+                my activate none
+            }
+            return 1
+        }
+        set cascade [expr {[dict get $Rows $i type] eq {cascade}}]
+        if {$action eq {press} && $i eq $Selected} {
+            my unpost
+        } elseif {$cascade && ($action eq {press} || ($action eq {motion} && [my Owns] && $i ne $Selected))} {
+            my Open $i 0
+        } elseif {!$cascade && $action eq {release}} {
+            my Open $i 0
+        } elseif {![my Owns]} {
+            my activate $i
+        }
+        return 1
+    }
+
+    method Leave {} {
+        # Retain the heading highlight during keyboard navigation or a dropdown.
+        if {[focus] ne $W && ![my Owns]} {
+            set Previous {}
+            my activate none
+        }
+    }
+
+    ### Keyboard navigation
+
+    method rank {widget} {
+        # Prefer the closest ancestor containing the input widget.
+        if {![my cget -keyboard] || ![winfo viewable $W]} {
+            return -1
+        }
+        set parent [winfo parent $W]
+        set depth 0
+        while {$widget ne {}} {
+            if {$widget eq $parent} {
+                return $depth
+            }
+            incr depth
+            set widget [winfo parent $widget]
+        }
+        return [expr {$depth+1}]
+    }
+
+    method shortcut {key} {
+        # Handle toplevel F10 and Alt shortcuts only for enabled headings.
+        if {$key eq {F10} && ([focus] eq $W || [my Owns])} {
+            my unpost
+            return 1
+        }
+        dict for {i row} $Rows {
+            if {![my Enabled $i]} {
+                continue
+            }
+            if {$key eq {F10}} {
+                my navigate $i
+                return 1
+            }
+            set u [dict get $row -underline]
+            if {$u ne {} && $u >= 0 && [string equal -nocase $key [string index [dict get $row -label] $u]]} {
+                my Open $i 1
+                return 1
+            }
+        }
+        return 0
+    }
+
+    method navigate {i} {
+        # Enter heading navigation while remembering the application focus.
+        if {[focus] ne $W} {
+            set Previous [focus]
+            focus $W
+        }
+        my activate $i
+    }
+
+    method Restore {} {
+        # Restore focus before the popup takes its own focus snapshot.
+        if {[focus] eq $W && $Previous ne {} && [winfo exists $Previous]} {
+            focus $Previous
+        }
+        set Previous {}
+    }
+
+    method step {key posting} {
+        # Wrap at the ends. Top-level commands require explicit invocation.
+        set keys [dict keys $Rows]
+        set pos [lsearch -exact $keys $Active]
+        set count [llength $keys]
+        set delta [expr {$key eq {Left} ? -1 : 1}]
+        foreach dummy $keys {
+            set pos [expr {($pos+$delta)%$count}]
+            set i [lindex $keys $pos]
+            if {![my Enabled $i]} {
+                continue
+            }
+            if {$posting && [dict get $Rows $i type] eq {cascade}} {
+                my Open $i 1
+            } else {
+                if {$posting} {
+                    my unpost
+                }
+                my navigate $i
+            }
+            return
+        }
+    }
+
+    method Key {key} {
+        # Route keys received while focus is on the heading strip.
+        switch -- $key {
+            Left - Right {
+                my step $key 0
+            }
+            Down - Return - KP_Enter - space {
+                my Open $Active 1
+            }
+            Escape {
+                my unpost
+            }
+        }
+    }
+}
+
+package provide ttkmenu 0.2

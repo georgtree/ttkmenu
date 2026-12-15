@@ -368,5 +368,243 @@ test ttkmenu-input-7.1 {invalid parameters leave the current popup alone} -setup
             [catch {popup .m 0 0 -bounds {10 20}}] [posted]
 } -cleanup ::tmtest::cleanup -result {1 1 1 1 .m}
 
+### Menubars
+
+namespace eval ::tmtest {
+    proc bar {} {
+        setup
+        menu .main -tearoff 0
+        .main add cascade -label File -underline 0 -menu .m
+        .main add command -label Disabled -state disabled -command {error disabled}
+        .main add cascade -label Edit -underline 0 -menu [menu .main.edit -tearoff 0 -postcommand {incr ::pre}]
+        .main.edit add command -label Paste -command {lappend ::calls paste}
+        .main add command -label Help -underline 0 -command {lappend ::calls help}
+        ttkmenu::menubar .bar -menu .main
+        pack .bar -side top -fill x -before .input
+        await {[winfo ismapped .bar]}
+    }
+    proc heading {i event} {
+        lassign [.bar bbox $i] x y w h
+        set x [expr {$x+$w/2}]
+        set y [expr {$y+$h/2}]
+        set target [grab current .]
+        if {$target eq {}} {
+            set target .bar
+        } else {
+            incr x [expr {[winfo rootx .bar]-[winfo rootx $target]}]
+            incr y [expr {[winfo rooty .bar]-[winfo rooty $target]}]
+        }
+        event generate $target $event -x $x -y $y
+        update
+    }
+    proc clearBar {} {
+        destroy .bar .main .panel .bad
+        cleanup
+    }
+}
+
+test ttkmenu-bar-8.1 {headings preserve original indices, local bounds and disabled state} -setup {
+    ::tmtest::bar
+} -body {
+    lassign [.bar bbox Disabled] x y width height
+    .bar activate 1
+    .bar post 1
+    list [.bar index File] [.bar index end] [.bar identify $x 1] [.bar identify -1 0] [.bar index active] \
+            [posted] [.bar cget -keyboard] [expr {$width > 0 && $height > 0}]
+} -cleanup ::tmtest::clearBar -result {0 3 1 {} {} {} 1 1}
+
+test ttkmenu-bar-8.2 {hover switches the root without releasing the grab or invoking commands} -setup {
+    ::tmtest::bar
+    bind .m <<TtkmenuUnposted>> {lappend ::closed %d}
+} -body {
+    ::tmtest::heading 0 <Motion>
+    set result [list [.bar index active] [posted]]
+    ::tmtest::heading 0 <ButtonPress-1>
+    ::tmtest::heading 0 <ButtonRelease-1>
+    set w [grab current .]
+    lappend result [posted]
+    ::tmtest::heading 1 <Motion>
+    ::tmtest::heading 2 <Motion>
+    lappend result [posted] $::pre [expr {$w eq [grab current .]}] $::closed $::calls
+    ::tmtest::heading 2 <ButtonPress-1>
+    lappend result [posted] [grab current .] [focus]
+} -cleanup ::tmtest::clearBar -result {0 {} .m .main.edit 1 1 switch {} {} {} .input}
+
+test ttkmenu-bar-8.3 {F10, dropdown navigation and two-step Escape restore focus} -setup {
+    ::tmtest::bar
+} -body {
+    ::tmtest::key F10
+    set result [list [focus] [.bar index active]]
+    ::tmtest::key Down
+    lappend result [posted] [.m index active]
+    ::tmtest::key Right
+    lappend result [posted] [.main.edit index active]
+    ::tmtest::key Escape
+    lappend result [focus] [.bar index active] [posted]
+    ::tmtest::key Escape
+    lappend result [focus] [.bar index active]
+} -cleanup ::tmtest::clearBar -result {.bar 0 .m 2 .main.edit 0 .bar 2 {} .input {}}
+
+test ttkmenu-bar-8.4 {Alt mnemonic and invocation restore the original focus} -setup {
+    ::tmtest::bar
+} -body {
+    event generate .input <Alt-e>
+    update
+    ::tmtest::key Return
+    list $::calls [posted] [focus] [grab current .]
+} -cleanup ::tmtest::clearBar -result {paste {} .input {}}
+
+test ttkmenu-bar-8.5 {right arrow prioritizes a nested cascade and Left closes only that level} -setup {
+    ::tmtest::bar
+} -body {
+    ::tmtest::key F10 Down End Right
+    set result [list [posted] [.m.more index active]]
+    ::tmtest::key Left
+    lappend result [posted] [.m index active] [winfo exists [grab current .].sub]
+} -cleanup ::tmtest::clearBar -result {.m 0 .m 5 0}
+
+test ttkmenu-bar-8.6 {multiple bars share shortcuts and can opt out independently} -setup {
+    ::tmtest::bar
+    frame .panel
+    pack .panel
+    ttkmenu::menubar .panel.bar -menu .main
+    entry .panel.input
+    pack .panel.bar .panel.input
+    update
+    focus -force .panel.input
+    update
+} -body {
+    ::tmtest::key F10
+    set result [list [focus]]
+    ::tmtest::key Escape
+    .panel.bar configure -keyboard false
+    ::tmtest::key F10
+    lappend result [focus]
+    ::tmtest::key Escape
+    .bar configure -keyboard 0
+    event generate .panel.input <Alt-f>
+    update
+    lappend result [posted] [focus]
+    .panel.bar post 2
+    .bar unpost
+    lappend result [posted]
+} -cleanup ::tmtest::clearBar -result {.panel.bar .bar {} .panel.input .main.edit}
+
+test ttkmenu-bar-8.7 {destroying an open bar preserves application bindings and the model} -setup {
+    set old [bind . <F10>]
+    bind . <F10> {set ::seen 1}
+    ::tmtest::bar
+} -body {
+    .bar post File
+    destroy .bar
+    update
+    list [info commands .bar] [posted] [grab current .] [bind . <F10>] [winfo exists .main] [focus]
+} -cleanup {
+    ::tmtest::clearBar
+    bind . <F10> $old
+} -result {{} {} {} {set ::seen 1} 1 .input}
+
+test ttkmenu-bar-8.8 {refresh, reconfiguration and model replacement} -setup {
+    ::tmtest::bar
+} -body {
+    .main entryconfigure 0 -label Renamed
+    .bar refresh
+    .bar post Renamed
+    destroy .main
+    update
+    set result [list [posted] [.bar cget -menu] [.bar identify 1 1]]
+    .bar configure -menu .m -delay 40
+    lappend result [.bar index Open] [.bar cget -delay] [catch {.bar configure -delay -1}] [.bar cget -delay]
+} -cleanup ::tmtest::clearBar -result {{} {} {} 2 40 1 40}
+
+test ttkmenu-bar-8.9 {commands invoke once and keyboard wrap skips disabled headings} -setup {
+    ::tmtest::bar
+} -body {
+    ::tmtest::heading 3 <ButtonPress-1>
+    ::tmtest::heading 3 <ButtonRelease-1>
+    ::tmtest::key F10 Left
+    set result [list [.bar index active] $::calls]
+    ::tmtest::key Return
+    lappend result $::calls [focus]
+} -cleanup ::tmtest::clearBar -result {3 help {help help} .input}
+
+test ttkmenu-bar-8.10 {dropdown postcommand failure releases input during a switch} -setup {
+    ::tmtest::bar
+    .main.edit configure -postcommand {error failed}
+} -body {
+    .bar post File
+    list [catch {.bar post Edit} message] $message [posted] [grab current .] [.bar index active]
+} -cleanup ::tmtest::clearBar -result {1 failed {} {} {}}
+
+test ttkmenu-bar-8.11 {invalid options do not orphan a window or command} -setup {
+    ::tmtest::bar
+} -body {
+    list [catch {menubar .bad -menu .input}] [winfo exists .bad] [info commands .bad] \
+            [catch {.bar configure -keyboard maybe}] [.bar cget -keyboard]
+} -cleanup ::tmtest::clearBar -result {1 0 {} 1 1}
+
+test ttkmenu-bar-8.12 {hover and clicks over disabled headings leave the dropdown alone} -setup {
+    ::tmtest::bar
+} -body {
+    .bar post File
+    ::tmtest::heading 1 <Motion>
+    ::tmtest::heading 1 <ButtonPress-1>
+    ::tmtest::heading 1 <ButtonRelease-1>
+    list [posted] [.bar index active] $::calls
+} -cleanup ::tmtest::clearBar -result {.m 0 {}}
+
+test ttkmenu-bar-8.13 {posting a context menu replaces the dropdown independently} -setup {
+    ::tmtest::bar
+} -body {
+    .bar post Edit
+    ::tmtest::show
+    .bar unpost
+    list [.bar index active] [posted] [expr {[grab current .] ne {}}]
+} -cleanup ::tmtest::clearBar -result {{} .m 1}
+
+test ttkmenu-bar-8.14 {a child postcommand may destroy its owning bar} -setup {
+    ::tmtest::bar
+    .main.edit configure -postcommand {destroy .bar}
+} -body {
+    .bar post File
+    .bar post Edit
+    update
+    list [posted] [winfo exists .bar] [grab current .] [focus]
+} -cleanup ::tmtest::clearBar -result {{} 0 {} .input}
+
+test ttkmenu-bar-8.15 {heading styles control size independently of dropdown style} -setup {
+    ::tmtest::bar
+    ttk::style configure Large.TMenubar -xpadding 30 -ypadding 25
+    ttk::style configure Dark.TPopupMenu -background #121212
+} -body {
+    lassign [.bar bbox File] x y w h
+    .bar configure -style Large.TMenubar -popupstyle Dark.TPopupMenu
+    update
+    lassign [.bar bbox File] x y newW newH
+    .bar post File
+    list [expr {$newW > $w && $newH > $h}] [[grab current .].c cget -background]
+} -cleanup ::tmtest::clearBar -result {1 #121212}
+
+test ttkmenu-bar-8.16 {stale command index cannot invoke a replacement entry} -setup {
+    ::tmtest::bar
+} -body {
+    .main delete 3
+    .main add command -label Other -command {lappend ::calls other}
+    .bar post 3
+    list $::calls [.bar index Other]
+} -cleanup ::tmtest::clearBar -result {{} 3}
+
+test ttkmenu-bar-8.17 {Alt mnemonic switches an open dropdown and F10 dismisses it} -setup {
+    ::tmtest::bar
+} -body {
+    .bar post File
+    set window [grab current .]
+    event generate [focus] <Alt-e>
+    update
+    set result [list [posted] [expr {[grab current .] eq $window}] [.main.edit index active]]
+    ::tmtest::key F10
+    lappend result [posted] [focus]
+} -cleanup ::tmtest::clearBar -result {.main.edit 1 0 {} .input}
+
 cleanupTests
 destroy .
