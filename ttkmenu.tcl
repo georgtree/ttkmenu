@@ -857,6 +857,13 @@ oo::class create ::ttkmenu::private::Presenter {
         }
         try {
             my ClearIndicators
+            if {$Bar ne {}} {
+                set Origin [$Bar anchor $Root]
+                if {$Origin eq {}} {
+                    my close cancel
+                    return
+                }
+            }
             set visible [my Layout $Root $Window 0 {*}$Origin]
         } on error {message options} {
             if {!$Closing} {
@@ -1074,6 +1081,13 @@ oo::class create ::ttkmenu::private::Presenter {
         if {!$Closing && $detail ni {NotifyInferior NotifyPointer NotifyPointerRoot} && [focus] ne "$Window.c" &&\
                     [focus] ne $Window} {
             my close focus
+        }
+    }
+
+    method reposition {} {
+        # Geometry management may finish after the first theme refresh.
+        if {[$Bar anchor $Root] ne $Origin} {
+            my ScheduleRefresh $Window
         }
     }
 
@@ -1518,7 +1532,7 @@ oo::class create ::ttkmenu::private::Menubar {
         interp alias {} ::$W {} [self] dispatch
         my Configure {*}$args
         bind $W <Destroy> [namespace code {my destroy}]
-        bind $W <Configure> [namespace code {$Canvas coords border 0 [expr {$Height-1}] %w [expr {$Height-1}]}]
+        bind $W <Configure> [namespace code {my Resize %w}]
         bind $W <Unmap> [namespace code {my unpost}]
         bind $W <Motion> [namespace code {my pointer motion %X %Y}]
         bind $W <Leave> [namespace code {my Leave}]
@@ -1526,7 +1540,8 @@ oo::class create ::ttkmenu::private::Menubar {
         bind $W <ButtonRelease-1> [namespace code {my pointer release %X %Y}]
         bind $W <KeyPress> [namespace code {my Key %K}]
         bind $W <FocusOut> [namespace code {my Leave}]
-        bind $W <<ThemeChanged>> [namespace code {my refresh}]
+        # The public refresh unposts the dropdown. Tk may still have it in the theme event queue.
+        bind $W <<ThemeChanged>> [namespace code {my Measure}]
         bind $Tag <Destroy> [namespace code {my Detached}]
         ::ttkmenu::private::Register $Top [self] 1
     }
@@ -1789,6 +1804,24 @@ oo::class create ::ttkmenu::private::Menubar {
         return [expr {$session ne {} && [$session owner] eq [self]}]
     }
 
+    method Resize {width} {
+        # Extend the border and keep a posted dropdown attached to its heading.
+        $Canvas coords border 0 [expr {$Height-1}] $width [expr {$Height-1}]
+        if {[my Owns]} {
+            $::ttkmenu::Session reposition
+        }
+    }
+
+    method anchor {{menu {}}} {
+        # Return the current dropdown origin after the theme resizes the headings.
+        if {![my Enabled $Selected] || [dict get $Rows $Selected type] ne {cascade} ||\
+                    ($menu ne {} && [dict get $Rows $Selected -menu] ne $menu)} {
+            return {}
+        }
+        set x [expr {[winfo rootx $W]+[dict get $Rows $Selected x]}]
+        return [list $x [expr {[my top]+[winfo height $W]}]]
+    }
+
     method top {} {
         # Returns: Root coordinate for upward placement.
         return [winfo rooty $W]
@@ -1833,12 +1866,11 @@ oo::class create ::ttkmenu::private::Menubar {
             return
         }
         my Restore
-        set x [expr {[winfo rootx $W]+[dict get $Rows $i x]}]
-        set y [expr {[my top]+[winfo height $W]}]
+        set Selected $i
+        lassign [my anchor] x y
         set center [expr {$x+[dict get $Rows $i width]/2}]
         set bounds [::ttkmenu::private::WorkArea $menu $center [my top] [my cget -bounds]]
         set Active $i
-        set Selected $i
         my Draw
         if {[my Owns]} {
             $::ttkmenu::Session change $child $x $y $bounds

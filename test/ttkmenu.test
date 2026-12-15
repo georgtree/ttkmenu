@@ -686,6 +686,41 @@ test ttkmenu-bar-8.18 {bounded tall dropdown scrolls above a low bar without cov
             [expr {[$w.c canvasy 0] > 0}] [catch {.bar configure -bounds {1 2 3}}] [posted]
 } -cleanup ::tmtest::clearBar -result {1 1 1 1 .m}
 
+test ttkmenu-bar-8.19 {pending theme notification during posting preserves the dropdown and grab} -setup {
+    ::tmtest::bar
+    .bar configure -popupstyle Pending.TPopupMenu
+    bind .main.edit <<TtkmenuUnposted>> {lappend ::closed %d}
+    update
+} -body {
+    # Post in the same turn, before ttk delivers its queued theme change.
+    ttk::style configure Pending.TPopupMenu -background #234567
+    .bar post Edit
+    update
+    set w [grab current .]
+    set result [list [posted] [.bar index active] $::pre $::closed $::tmtest::errors]
+    if {$w ne {}} {
+        lappend result [$w.c cget -background] [expr {[focus] eq "$w.c"}]
+    }
+    ::tmtest::key Escape
+    lappend result [posted] [grab current .]
+} -cleanup ::tmtest::clearBar -result {.main.edit 2 1 {} {} #234567 1 {} {}}
+
+test ttkmenu-bar-8.20 {theme sizing keeps the same popup aligned with its heading} -setup {
+    ::tmtest::bar
+    .bar configure -style Resize.TMenubar
+    update
+    .bar post Edit
+    update
+    set w [grab current .]
+} -body {
+    ttk::style configure Resize.TMenubar -xpadding 21 -ypadding 18
+    update
+    lassign [.bar bbox Edit] x y width height
+    list [posted] [expr {[grab current .] eq $w}] $::pre \
+            [expr {[winfo rootx $w] == [winfo rootx .bar]+$x}] \
+            [expr {[winfo rooty $w] == [winfo rooty .bar]+[winfo height .bar]}]
+} -cleanup ::tmtest::clearBar -result {.main.edit 1 1 1 1}
+
 proc ::tmtest::rowImages {w number} {
     set result {}
     foreach id [$w.c find withtag row$number] {
