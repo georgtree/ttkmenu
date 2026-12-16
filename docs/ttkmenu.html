@@ -155,6 +155,12 @@ The following example shares the context menu above with a Waveforms heading.</p
 <p>Use F10 to navigate the headings or Alt+W to open Waveforms. Click a heading and move across the bar
 to switch dropdowns. Set <code class="docutils literal notranslate"><span class="pre">-keyboard</span> <span class="pre">false</span></code> on an embedded bar to leave shortcuts to the main bar.
 After changing headings, call <code class="docutils literal notranslate"><span class="pre">.bar</span> <span class="pre">refresh</span></code>. Dropdowns read their own entries each time they open.</p>
+<p>To open the first dropdown on hover, enable it on the individual bar.</p>
+<div class="highlight-tcl notranslate"><div class="highlight"><pre><span></span><span class="nv">.bar</span><span class="w"> </span>configure<span class="w"> </span><span class="o">-</span>openonhover<span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">-</span>hoverdelay<span class="w"> </span><span class="mi">250</span>
+</pre></div>
+</div>
+<p>The default is click-to-open. Leaving the heading cancels the timer. Clicking opens the dropdown
+immediately. Switching between open headings stays immediate in both modes.</p>
 </section>
 <section id="integration">
 <span id="r-integration"></span><h2>Integration<a class="headerlink" href="#integration" title="Link to this heading"></a></h2>
@@ -166,7 +172,7 @@ prefix. The prefix receives the root menu path and a reason such as <code class=
 particular monitor, supply its usable rectangle with <code class="docutils literal notranslate"><span class="pre">-bounds</span> <span class="pre">{left</span> <span class="pre">top</span> <span class="pre">width</span> <span class="pre">height}</span></code> on either
 the popup or the menubar. Automatic detection uses TWAPI’s optional <code class="docutils literal notranslate"><span class="pre">twapi_ui</span></code> on Windows and
 <code class="docutils literal notranslate"><span class="pre">xrandr</span></code> on X11 when available. Both fall back to Tk screen information.</p>
-<p>The default hover delay is 120 ms. Switching between open branches uses a single delay capped
+<p>The default nested submenu delay is 120 ms. Switching between open branches uses a single delay capped
 at 50 ms. Use <code class="docutils literal notranslate"><span class="pre">-delay</span> <span class="pre">0</span></code> to remove the intentional delay for both actions.</p>
 </section>
 <section id="scope">

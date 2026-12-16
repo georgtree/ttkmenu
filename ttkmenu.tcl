@@ -123,7 +123,18 @@ namespace eval ::ttkmenu {
         `-selectedforeground`, which default to the active colors.
 
         ### Heading navigation
-        Click a heading to open it. Moving to another enabled cascade switches dropdowns immediately.
+        By default, click a heading to open the first dropdown. Set `-openonhover true` to open
+        an enabled cascade after `-hoverdelay` milliseconds (default 250). A zero delay schedules
+        opening on the next event loop turn. Moving within a heading keeps the original deadline.
+        Leaving the heading cancels the request and clicking opens the dropdown immediately.
+        Hover never invokes a command or replaces a popup belonging to another bar or context menu.
+
+        ```tcl
+        .bar configure -openonhover true -hoverdelay 250
+        ```
+
+        Moving to another enabled cascade switches open dropdowns immediately in either mode.
+        The separate `-delay` option controls nested submenus.
         Clicking the posted heading or outside the menu dismisses it. The previous dropdown receives
         `<<TtkmenuUnposted>>` with reason `switch` while the presenter retains its grab and focus.
 
@@ -1444,9 +1455,11 @@ proc ::ttkmenu::menubar {path args} {
     #  -popupstyle - Dropdown style, default TPopupMenu.
     #  -bounds - Optional work area as left, top, width and height in pixels.
     #  -keyboard - Handle F10 and Alt mnemonics in this toplevel, default true.
+    #  -openonhover - Allow pointer motion to open the first dropdown, default false.
+    #  -hoverdelay - Initial heading hover delay in milliseconds, default 250.
     #  -delay - Nested cascade hover delay in milliseconds, default 120.
     # Returns: The new widget pathname.
-    # Synopsis: path -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-delay ms? ?-bounds rectangle?
+    # Synopsis: path -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-openonhover boolean? ?-hoverdelay ms? ?-delay ms? ?-bounds rectangle?
     if {[winfo exists $path] || [namespace which -command ::$path] ne {}} {
         return -code error "window or command \"$path\" already exists"
     }
@@ -1514,17 +1527,19 @@ proc ::ttkmenu::private::Shortcut {widget key} {
 }
 
 oo::class create ::ttkmenu::private::Menubar {
-    variable W Top Canvas Options Rows Palette Active Selected Previous Tag Height
+    variable W Top Canvas Options Rows Palette Active Selected Previous Tag Height HoverTimer
 
     constructor {path args} {
         # Keep the Tk window and expose only the documented widget commands.
         set W $path
+        set HoverTimer {}
         set Active {}
         set Selected {}
         set Previous {}
         set Rows {}
         set Tag TtkmenuBar[namespace tail [self]]
-        set Options [dict create -menu {} -style TMenubar -popupstyle TPopupMenu -keyboard 1 -delay 120 -bounds {}]
+        set Options [dict create -menu {} -style TMenubar -popupstyle TPopupMenu -keyboard 1\
+                -openonhover 0 -hoverdelay 250 -delay 120 -bounds {}]
         canvas $W -borderwidth 0 -highlightthickness 0 -takefocus 0 -width 1 -height 1
         # Receive theme changes even before the geometry manager first maps the bar.
         winfo id $W
@@ -1553,6 +1568,7 @@ oo::class create ::ttkmenu::private::Menubar {
         if {![info exists Canvas]} {
             return
         }
+        my CancelHover
         ::ttkmenu::private::Register $Top [self] 0
         bind $Tag <Destroy> {}
         my Detach
@@ -1651,6 +1667,7 @@ oo::class create ::ttkmenu::private::Menubar {
             set i {}
         }
         if {$Active ne $i} {
+            my CancelHover
             set Active $i
             my Draw
         }
@@ -1663,6 +1680,7 @@ oo::class create ::ttkmenu::private::Menubar {
 
     method unpost {} {
         # Dismiss only this bar's dropdown and leave keyboard navigation.
+        my CancelHover
         if {[my Owns]} {
             ::ttkmenu::unpost
         }
@@ -1688,13 +1706,17 @@ oo::class create ::ttkmenu::private::Menubar {
         if {![winfo exists $menu] || [winfo class $menu] ne {Menu}} {
             return -code error {expected -menu to name an existing Tk menu}
         }
-        if {![string is boolean -strict [dict get $next -keyboard]]} {
-            return -code error {-keyboard must be boolean}
+        foreach key {-keyboard -openonhover} {
+            if {![string is boolean -strict [dict get $next $key]]} {
+                return -code error "$key must be boolean"
+            }
         }
         ::ttkmenu::private::CheckBounds [dict get $next -bounds]
-        set delay [dict get $next -delay]
-        if {![string is integer -strict $delay] || $delay < 0} {
-            return -code error {-delay must be a nonnegative integer}
+        foreach key {-delay -hoverdelay} {
+            set delay [dict get $next $key]
+            if {![string is integer -strict $delay] || $delay < 0} {
+                return -code error "$key must be a nonnegative integer"
+            }
         }
         my unpost
         my Detach
@@ -1722,6 +1744,7 @@ oo::class create ::ttkmenu::private::Menubar {
 
     method Measure {} {
         # Align headings with a common height while preserving the model indices.
+        my CancelHover
         set menu [my cget -menu]
         if {$menu eq {}} {
             return
@@ -1848,6 +1871,7 @@ oo::class create ::ttkmenu::private::Menubar {
 
     method Open {i keyboard} {
         # Switch menus in the current session or begin a new asynchronous session.
+        my CancelHover
         if {![my Enabled $i]} {
             return
         }
@@ -1884,6 +1908,25 @@ oo::class create ::ttkmenu::private::Menubar {
         }
     }
 
+    method CancelHover {} {
+        # A pending first dropdown belongs to the current heading only.
+        if {$HoverTimer ne {}} {
+            after cancel $HoverTimer
+            set HoverTimer {}
+        }
+    }
+
+    method OpenHovered {i} {
+        # Another menu or a modal dialog may have taken the grab during the delay.
+        set HoverTimer {}
+        if {$Active ne $i || ![winfo viewable $W] || $::ttkmenu::Session ne {} || [grab current $W] ne {}} {
+            return
+        }
+        if {[my Enabled $i] && [dict get $Rows $i type] eq {cascade}} {
+            my Open $i 0
+        }
+    }
+
     method pointer {action x y} {
         # Use root coordinates for both ordinary and grab-redirected events.
         set x [expr {$x-[winfo rootx $W]}]
@@ -1907,12 +1950,17 @@ oo::class create ::ttkmenu::private::Menubar {
             my Open $i 0
         } elseif {![my Owns]} {
             my activate $i
+            if {$action eq {motion} && $cascade && [my cget -openonhover] && $HoverTimer eq {} &&
+                    $::ttkmenu::Session eq {} && [grab current $W] eq {}} {
+                set HoverTimer [after [my cget -hoverdelay] [namespace code [list my OpenHovered $i]]]
+            }
         }
         return 1
     }
 
     method Leave {} {
         # Retain the heading highlight during keyboard navigation or a dropdown.
+        my CancelHover
         if {[focus] ne $W && ![my Owns]} {
             set Previous {}
             my activate none
@@ -1963,6 +2011,7 @@ oo::class create ::ttkmenu::private::Menubar {
 
     method navigate {i} {
         # Enter heading navigation while remembering the application focus.
+        my CancelHover
         if {[focus] ne $W} {
             set Previous [focus]
             focus $W

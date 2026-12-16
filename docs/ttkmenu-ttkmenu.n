@@ -5,7 +5,7 @@
 .SH NAME
 ttkmenu - Commands in namespace ttkmenu
 .SH SYNOPSIS
-\fBmenubar\fP \fIpath -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-delay ms? ?-bounds rectangle?\fP
+\fBmenubar\fP \fIpath -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-openonhover boolean? ?-hoverdelay ms? ?-delay ms? ?-bounds rectangle?\fP
 .br
 \fBpopup\fP \fImenu x y ?-style name? ?-delay ms? ?-bounds rectangle? ?-wait mode? ?-onclose prefix?\fP
 .br
@@ -148,7 +148,20 @@ Active colors apply to hover\&. The posted heading uses -selectedbackground and
 -selectedforeground, which default to the active colors\&.
 .SS "HEADING NAVIGATION"
 .PP
-Click a heading to open it\&. Moving to another enabled cascade switches dropdowns immediately\&.
+By default, click a heading to open the first dropdown\&. Set -openonhover true to open
+an enabled cascade after -hoverdelay milliseconds (default 250)\&. A zero delay schedules
+opening on the next event loop turn\&. Moving within a heading keeps the original deadline\&.
+Leaving the heading cancels the request and clicking opens the dropdown immediately\&.
+Hover never invokes a command or replaces a popup belonging to another bar or context menu\&.
+.PP
+.RS 4n
+.nf
+\&.bar configure -openonhover true -hoverdelay 250
+.fi
+.RE
+.PP
+Moving to another enabled cascade switches open dropdowns immediately in either mode\&.
+The separate -delay option controls nested submenus\&.
 Clicking the posted heading or outside the menu dismisses it\&. The previous dropdown receives
 <<TtkmenuUnposted>> with reason switch while the presenter retains its grab and focus\&.
 .PP
@@ -200,7 +213,7 @@ support keyboard selection\&. Use the wheel or Page Up and Page Down in tall men
 .PP
 Creates a horizontal menubar backed by an existing Tk menu\&.
 .RS 4n
-\fBmenubar\fP \fIpath -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-delay ms? ?-bounds rectangle?\fP
+\fBmenubar\fP \fIpath -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-openonhover boolean? ?-hoverdelay ms? ?-delay ms? ?-bounds rectangle?\fP
 .br
 .RE
 .PP
@@ -216,11 +229,17 @@ Optional work area as left, top, width and height in pixels\&.
 -delay
 Nested cascade hover delay in milliseconds, default 120\&.
 .TP
+-hoverdelay
+Initial heading hover delay in milliseconds, default 250\&.
+.TP
 -keyboard
 Handle F10 and Alt mnemonics in this toplevel, default true\&.
 .TP
 -menu
 Required Tk menu containing the headings\&.
+.TP
+-openonhover
+Allow pointer motion to open the first dropdown, default false\&.
 .TP
 -popupstyle
 Dropdown style, default TPopupMenu\&.

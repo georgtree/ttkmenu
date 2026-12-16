@@ -54,6 +54,15 @@ Use F10 to navigate the headings or Alt+W to open Waveforms. Click a heading and
 to switch dropdowns. Set `-keyboard false` on an embedded bar to leave shortcuts to the main bar.
 After changing headings, call `.bar refresh`. Dropdowns read their own entries each time they open.
 
+To open the first dropdown on hover, enable it on the individual bar.
+
+```tcl
+.bar configure -openonhover 1 -hoverdelay 250
+```
+
+The default is click-to-open. Leaving the heading cancels the timer. Clicking opens the dropdown
+immediately. Switching between open headings stays immediate in both modes.
+
 ## Integration
 
 The model receives `<<MenuSelect>>` for hover previews. The popup releases its grab before invoking a command. For
@@ -66,7 +75,7 @@ particular monitor, supply its usable rectangle with `-bounds {left top width he
 the popup or the menubar. Automatic detection uses TWAPI's optional `twapi_ui` on Windows and
 `xrandr` on X11 when available. Both fall back to Tk screen information.
 
-The default hover delay is 120 ms. Switching between open branches uses a single delay capped
+The default nested submenu delay is 120 ms. Switching between open branches uses a single delay capped
 at 50 ms. Use `-delay 0` to remove the intentional delay for both actions.
 
 ## Scope
