@@ -988,5 +988,51 @@ test ttkmenu-hover-10.9 {a positive initial delay opens without another motion e
     list $::pre [::tmtest::hoverTimer] [expr {[grab current .] ne {}}]
 } -cleanup ::tmtest::clearBar -result {1 {} 1}
 
+test ttkmenu-hover-10.10 {an empty dynamic heading preserves immediate switching without a grab} -setup {
+    ::tmtest::bar
+    .main.edit configure -postcommand {incr ::pre; .main.edit delete 0 end}
+    .bar configure -openonhover 1 -hoverdelay 60000
+} -body {
+    .bar post 0
+    ::tmtest::heading 2 <Motion>
+    set result [list [posted] [grab current .]]
+    ::tmtest::heading 2 <Motion>
+    lappend result [::tmtest::hoverTimer] $::pre
+    ::tmtest::heading 0 <Motion>
+    lappend result [posted] [expr {[grab current .] ne {}}]
+    .main.edit configure -postcommand {incr ::pre; .main.edit add command -label Paste}
+    ::tmtest::heading 2 <Motion>
+    lappend result [posted] $::pre
+} -cleanup ::tmtest::clearBar -result {{} {} {} 1 .m 1 .main.edit 2}
+
+test ttkmenu-hover-10.11 {click-open navigation crosses empty headings and ends on leave} -setup {
+    ::tmtest::bar
+    .main.edit delete 0 end
+} -body {
+    ::tmtest::heading 0 <ButtonPress-1>
+    ::tmtest::heading 2 <Motion>
+    ::tmtest::heading 0 <Motion>
+    set result [list [posted]]
+    ::tmtest::heading 2 <Motion>
+    event generate .bar <Leave>
+    ::tmtest::heading 0 <Motion>
+    lappend result [posted] [grab current .]
+} -cleanup ::tmtest::clearBar -result {.m {} {}}
+
+test ttkmenu-hover-10.12 {cross consecutive empty headings after the initial hover delay} -setup {
+    ::tmtest::bar
+    .main.edit delete 0 end
+    .main add cascade -label History -menu [menu .main.history -tearoff 0]
+    .bar refresh
+    .bar configure -openonhover 1 -hoverdelay 60000
+} -body {
+    ::tmtest::heading 2 <Motion>
+    uplevel #0 [::tmtest::takeHover]
+    ::tmtest::heading 4 <Motion>
+    set result [list $::pre [posted] [::tmtest::hoverTimer]]
+    ::tmtest::heading 0 <Motion>
+    lappend result [posted]
+} -cleanup ::tmtest::clearBar -result {1 {} {} .m}
+
 cleanupTests
 destroy .

@@ -127,6 +127,9 @@ namespace eval ::ttkmenu {
         an enabled cascade after `-hoverdelay` milliseconds (default 250). A zero delay schedules
         opening on the next event loop turn. Moving within a heading keeps the original deadline.
         Leaving the heading cancels the request and clicking opens the dropdown immediately.
+        If a heading has no entries after its postcommand, switching to it closes the dropdown
+        and releases the grab. While the pointer stays on the bar, the next enabled cascade
+        opens immediately, even if the first dropdown required a click.
         Hover never invokes a command or replaces a popup belonging to another bar or context menu.
 
         ```tcl
@@ -836,7 +839,7 @@ oo::class create ::ttkmenu::private::Presenter {
             focus $Focus
         }
         if {$Bar ne {} && [info object isa object $Bar]} {
-            $Bar dismissed
+            $Bar dismissed $reason
         }
         my Trim 0
         if {[winfo exists $Window]} {
@@ -1527,11 +1530,12 @@ proc ::ttkmenu::private::Shortcut {widget key} {
 }
 
 oo::class create ::ttkmenu::private::Menubar {
-    variable W Top Canvas Options Rows Palette Active Selected Previous Tag Height HoverTimer
+    variable W Top Canvas Options Rows Palette Active Selected Previous Tag Height HoverTimer EmptyHeading
 
     constructor {path args} {
         # Keep the Tk window and expose only the documented widget commands.
         set W $path
+        set EmptyHeading {}
         set HoverTimer {}
         set Active {}
         set Selected {}
@@ -1862,14 +1866,17 @@ oo::class create ::ttkmenu::private::Menubar {
         return [expr {[dict exists $Rows $i] && [dict get $Rows $i enabled]}]
     }
 
-    method dismissed {} {
-        # Clear the posted appearance when the presenter releases the grab.
+    method dismissed {{reason {}}} {
+        # Remember an empty heading only while crossing the bar, without retaining the grab.
+        if {$reason ne {empty}} {
+            set EmptyHeading {}
+        }
         set Selected {}
         set Active {}
         my Draw
     }
 
-    method Open {i keyboard} {
+    method Open {i keyboard {motion 0}} {
         # Switch menus in the current session or begin a new asynchronous session.
         my CancelHover
         if {![my Enabled $i]} {
@@ -1892,6 +1899,7 @@ oo::class create ::ttkmenu::private::Menubar {
             return
         }
         my Restore
+        set EmptyHeading [expr {$motion ? $i : {}}]
         set Selected $i
         lassign [my anchor] x y
         set center [expr {$x+[dict get $Rows $i width]/2}]
@@ -1923,7 +1931,7 @@ oo::class create ::ttkmenu::private::Menubar {
             return
         }
         if {[my Enabled $i] && [dict get $Rows $i type] eq {cascade}} {
-            my Open $i 0
+            my Open $i 0 1
         }
     }
 
@@ -1945,14 +1953,20 @@ oo::class create ::ttkmenu::private::Menubar {
         if {$action eq {press} && $i eq $Selected} {
             my unpost
         } elseif {$cascade && ($action eq {press} || ($action eq {motion} && [my Owns] && $i ne $Selected))} {
-            my Open $i 0
+            my Open $i 0 [expr {$action eq {motion}}]
         } elseif {!$cascade && $action eq {release}} {
             my Open $i 0
         } elseif {![my Owns]} {
             my activate $i
-            if {$action eq {motion} && $cascade && [my cget -openonhover] && $HoverTimer eq {} &&
+            if {$action eq {motion} && $cascade && $HoverTimer eq {} &&
                     $::ttkmenu::Session eq {} && [grab current $W] eq {}} {
-                set HoverTimer [after [my cget -hoverdelay] [namespace code [list my OpenHovered $i]]]
+                if {$EmptyHeading ne {}} {
+                    if {$i ne $EmptyHeading} {
+                        my Open $i 0 1
+                    }
+                } elseif {[my cget -openonhover]} {
+                    set HoverTimer [after [my cget -hoverdelay] [namespace code [list my OpenHovered $i]]]
+                }
             }
         }
         return 1
@@ -1960,6 +1974,7 @@ oo::class create ::ttkmenu::private::Menubar {
 
     method Leave {} {
         # Retain the heading highlight during keyboard navigation or a dropdown.
+        set EmptyHeading {}
         my CancelHover
         if {[focus] ne $W && ![my Owns]} {
             set Previous {}
