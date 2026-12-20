@@ -146,6 +146,10 @@ namespace eval ::ttkmenu {
         Right opens a nested cascade first when one is selected. Left or Escape closes a nested
         cascade. Escape from a root dropdown returns to its heading. A second Escape restores focus.
 
+        When a dropdown closes, the previous widget normally regains keyboard focus. If that widget
+        is hidden or gone, the menubar's visible toplevel can receive focus before the popup is destroyed.
+        This allows a menu command to show a previously hidden pane without losing keyboard input.
+
         Multiple bars can share a toplevel. Shortcuts prefer the bar whose parent most closely
         contains the focused widget. Creation order breaks ties. Set `-keyboard false` to opt an
         embedded bar out of toplevel shortcuts. Mouse access and dropdown navigation still work.
@@ -837,6 +841,14 @@ oo::class create ::ttkmenu::private::Presenter {
         }
         if {$reason ne {focus} && $Focus ne {} && [winfo exists $Focus] && [winfo viewable $Focus]} {
             focus $Focus
+        } elseif {$reason ne {focus} && $Bar ne {} && [info object isa object $Bar] &&\
+                    [winfo exists $Window] && [focus -displayof $Window] eq "$Window.c"} {
+            # Tk can retain focus on a child of a hidden pane. Give the bar's toplevel
+            # focus before destroying the popup so subsequent normal focus requests work.
+            set owner [$Bar toplevel]
+            if {[winfo exists $owner] && [winfo viewable $owner]} {
+                focus $owner
+            }
         }
         if {$Bar ne {} && [info object isa object $Bar]} {
             $Bar dismissed $reason

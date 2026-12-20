@@ -152,6 +152,9 @@ By default, click a heading to open the first dropdown\&. Set -openonhover true 
 an enabled cascade after -hoverdelay milliseconds (default 250)\&. A zero delay schedules
 opening on the next event loop turn\&. Moving within a heading keeps the original deadline\&.
 Leaving the heading cancels the request and clicking opens the dropdown immediately\&.
+If a heading has no entries after its postcommand, switching to it closes the dropdown
+and releases the grab\&. While the pointer stays on the bar, the next enabled cascade
+opens immediately, even if the first dropdown required a click\&.
 Hover never invokes a command or replaces a popup belonging to another bar or context menu\&.
 .PP
 .RS 4n
@@ -169,6 +172,10 @@ F10 enters or exits heading navigation\&. Alt plus an underlined letter opens it
 Left and Right wrap over enabled headings\&. Down, Return or Space opens the active heading\&.
 Right opens a nested cascade first when one is selected\&. Left or Escape closes a nested
 cascade\&. Escape from a root dropdown returns to its heading\&. A second Escape restores focus\&.
+.PP
+When a dropdown closes, the previous widget normally regains keyboard focus\&. If that widget
+is hidden or gone, the menubar's visible toplevel can receive focus before the popup is destroyed\&.
+This allows a menu command to show a previously hidden pane without losing keyboard input\&.
 .PP
 Multiple bars can share a toplevel\&. Shortcuts prefer the bar whose parent most closely
 contains the focused widget\&. Creation order breaks ties\&. Set -keyboard false to opt an

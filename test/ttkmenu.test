@@ -737,6 +737,42 @@ test ttkmenu-bar-8.20 {theme sizing keeps the same popup aligned with its headin
             [expr {[winfo rooty $w] == [winfo rooty .bar]+[winfo height .bar]}]
 } -cleanup ::tmtest::clearBar -result {.main.edit 1 1 1 1}
 
+test ttkmenu-bar-8.21 {hide and restore a focused pane through the same dropdown} -setup {
+    ::tmtest::bar
+    frame .panel
+    pack [entry .panel.input]
+    pack .panel
+    update
+    focus -force .panel.input
+    ::tmtest::await {[focus] eq ".panel.input"}
+    .main.edit add checkbutton -label Pane -variable ::visible -command {
+        if {$::visible} {
+            pack .panel
+        } else {
+            pack forget .panel
+        }
+    }
+    set ::visible 1
+} -body {
+    set result {}
+    foreach step {hide show} {
+        .bar post Edit
+        ::tmtest::await {[focus] eq "[grab current .].c"}
+        ::tmtest::key End Return
+        lappend result [winfo viewable .panel.input] [posted] [grab current .]
+    }
+    # An ordinary focus request must work without first forcing the application active.
+    focus .input
+    update
+    lappend result [focus]
+    focus .panel.input
+    update
+    lappend result [focus]
+} -cleanup {
+    unset ::visible
+    ::tmtest::clearBar
+} -result {0 {} {} 1 {} {} .input .panel.input}
+
 proc ::tmtest::rowImages {w number} {
     set result {}
     foreach id [$w.c find withtag row$number] {

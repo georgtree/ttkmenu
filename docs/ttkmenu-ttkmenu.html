@@ -307,6 +307,9 @@ Active colors apply to hover. The posted heading uses <code class="docutils lite
 an enabled cascade after <code class="docutils literal notranslate"><span class="pre">-hoverdelay</span></code> milliseconds (default 250). A zero delay schedules
 opening on the next event loop turn. Moving within a heading keeps the original deadline.
 Leaving the heading cancels the request and clicking opens the dropdown immediately.
+If a heading has no entries after its postcommand, switching to it closes the dropdown
+and releases the grab. While the pointer stays on the bar, the next enabled cascade
+opens immediately, even if the first dropdown required a click.
 Hover never invokes a command or replaces a popup belonging to another bar or context menu.</p>
 <div class="highlight-tcl notranslate"><div class="highlight"><pre><span></span><span class="nv">.bar</span><span class="w"> </span>configure<span class="w"> </span><span class="o">-</span>openonhover<span class="w"> </span>true<span class="w"> </span><span class="o">-</span>hoverdelay<span class="w"> </span><span class="mi">250</span>
 </pre></div>
@@ -319,6 +322,9 @@ Clicking the posted heading or outside the menu dismisses it. The previous dropd
 Left and Right wrap over enabled headings. Down, Return or Space opens the active heading.
 Right opens a nested cascade first when one is selected. Left or Escape closes a nested
 cascade. Escape from a root dropdown returns to its heading. A second Escape restores focus.</p>
+<p>When a dropdown closes, the previous widget normally regains keyboard focus. If that widget
+is hidden or gone, the menubar’s visible toplevel can receive focus before the popup is destroyed.
+This allows a menu command to show a previously hidden pane without losing keyboard input.</p>
 <p>Multiple bars can share a toplevel. Shortcuts prefer the bar whose parent most closely
 contains the focused widget. Creation order breaks ties. Set <code class="docutils literal notranslate"><span class="pre">-keyboard</span> <span class="pre">false</span></code> to opt an
 embedded bar out of toplevel shortcuts. Mouse access and dropdown navigation still work.</p>
