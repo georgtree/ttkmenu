@@ -38,6 +38,7 @@ namespace eval ::ttkmenu {
         |------------------------|----------------------------------|---------------------------------|
         | `-background`          | TFrame background                | Menu surface                    |
         | `-foreground`          | TLabel foreground                | Ordinary labels and indicators  |
+        | `-secondaryforeground` | Foreground and background blend  | Secondary label fragments       |
         | `-activebackground`    | Treeview selection background    | Highlighted row                 |
         | `-activeforeground`    | Treeview selection foreground    | Highlighted label and indicator |
         | `-disabledforeground`  | Disabled TLabel foreground       | Flat disabled text              |
@@ -51,6 +52,34 @@ namespace eval ::ttkmenu {
         | `-checkimage`          | Empty                            | Selected checkbutton image      |
         | `-radioimage`          | Empty                            | Selected radiobutton image      |
         | `-arrowimage`          | Empty                            | Submenu arrow image             |
+
+        ### Styled label fragments
+        Pass a Tcl command prefix to `-labelcommand` on [popup] or [menubar]. The prefix runs in
+        global scope with three appended arguments, the current Tk menu path, its original numeric
+        entry index and the literal entry label. A menubar uses the same prefix for its headings
+        and dropdowns. Each cascade supplies its own menu path and indices.
+
+        Return an empty list to use the ordinary label. Otherwise return a list of fragments,
+        each a Tcl list of the form `text ?option value ...?`. The texts must concatenate to the
+        exact label, including spaces. Use Tcl list construction for arbitrary names. The presenter
+        treats the text literally and reports malformed fragments as layout errors.
+
+        | Option        | Accepted values                       | Default            |
+        |---------------|---------------------------------------|--------------------|
+        | `-weight`     | `normal`, `bold`                      | Entry font         |
+        | `-slant`      | `roman`, `italic`                     | Entry font         |
+        | `-underline`  | Tcl boolean for the entire fragment   | Entry font         |
+        | `-foreground` | `default`, `secondary` or a Tk color   | Normal foreground  |
+
+        Font options inherit from the entry font or the resolved menu font. The secondary color
+        defaults to two parts foreground and one part background. Set `-secondaryforeground` on the
+        applicable style to override it. Active, posted and disabled colors take precedence over
+        fragment colors. Font styling stays visible in these states.
+
+        Keep the callback read-only. It runs once per non-separator, non-tearoff entry during each
+        layout, after any popup postcommand. Pointer highlighting reuses the measured fragments.
+        Refresh or reopen the menu to reflect changes. Tk indices, invocation, mnemonic positions
+        and accelerator text remain tied to the model, including when the popup clips a label.
 
         ### Indicator images
         Set `-indicatormode` to `svg` for antialiased checkmarks, radio dots and submenu arrows. Both
@@ -202,9 +231,10 @@ proc ::ttkmenu::popup {args} {
     #  -delay - Hover delay for cascading menus in milliseconds, default 120.
     #  -bounds - Optional work area as a list of left, top, width and height in pixels.
     #  -wait - Boolean or auto. Auto waits on Windows and returns immediately elsewhere.
+    #  -labelcommand - Command prefix receiving the menu, entry index and original label.
     #  -onclose - Command prefix called once with the root menu path and the dismissal reason.
     # Returns: The root menu path, or the empty string for an empty menu.
-    # Synopsis: menu x y ?-style name? ?-delay ms? ?-bounds rectangle? ?-wait mode? ?-onclose prefix?
+    # Synopsis: menu x y ?-style name? ?-delay ms? ?-bounds rectangle? ?-wait mode? ?-onclose prefix? ?-labelcommand prefix?
     argparse -pfirst -help {Display a themed context menu} {
         {menu -help {Existing Tk menu}}
         {x -type integer -help {Root X coordinate}}
@@ -213,6 +243,7 @@ proc ::ttkmenu::popup {args} {
         {-delay= -type integer -default 120 -help {Cascade delay in milliseconds}}
         {-bounds= -default {} -help {Work area as left top width height}}
         {-wait= -default auto -help {Wait for dismissal: auto or boolean}}
+        {-labelcommand= -default {} -help {Command prefix returning styled label fragments}}
         {-onclose= -default {} -help {Command prefix receiving menu and reason}}
     }
     if {![winfo exists $menu] || [winfo class $menu] ne {Menu}} {
@@ -226,7 +257,7 @@ proc ::ttkmenu::popup {args} {
     } elseif {![string is boolean -strict $wait]} {
         return -code error "-wait must be auto or a boolean"
     }
-    return [::ttkmenu::private::Post $menu $x $y $style $delay $bounds $wait $onclose {}]
+    return [::ttkmenu::private::Post $menu $x $y $style $delay $bounds $wait $onclose {} $labelcommand]
 }
 
 proc ::ttkmenu::private::CheckBounds {bounds} {
@@ -298,7 +329,7 @@ proc ::ttkmenu::private::WorkArea {menu x y bounds} {
     return $desktop
 }
 
-proc ::ttkmenu::private::Post {menu x y style delay bounds wait onclose bar} {
+proc ::ttkmenu::private::Post {menu x y style delay bounds wait onclose bar labelcommand} {
     # Share session ownership between context menus and dropdowns.
     variable ::ttkmenu::Session
     variable ::ttkmenu::Serial
@@ -306,6 +337,7 @@ proc ::ttkmenu::private::Post {menu x y style delay bounds wait onclose bar} {
         set bounds [WorkArea $menu $x $y $bounds]
     }
     llength $onclose
+    llength $labelcommand
     if {$Session ne {}} {
         $Session close replace
         if {$Session ne {}} {
@@ -315,7 +347,7 @@ proc ::ttkmenu::private::Post {menu x y style delay bounds wait onclose bar} {
     while {[winfo exists .ttkmenu[incr Serial]]} {
         # Skip window names already owned by the application.
     }
-    set session [::ttkmenu::private::Presenter new $menu .ttkmenu$Serial $style $delay $bounds $onclose $bar]
+    set session [::ttkmenu::private::Presenter new $menu .ttkmenu$Serial $style $delay $bounds $onclose $bar $labelcommand]
     set Session $session
     try {
         set window [$session start $x $y]
@@ -452,6 +484,14 @@ proc ::ttkmenu::private::Palette {style menu} {
             set current [join [lrange [split $current .] 1 end] .]
         }
     }
+    set secondary [ttk::style lookup $style -secondaryforeground]
+    if {$secondary eq {}} {
+        set secondary #
+        foreach front [winfo rgb $menu [dict get $palette foreground]] back [winfo rgb $menu [dict get $palette background]] {
+            append secondary [format %02x [expr {(2*$front+$back)/(3*257)}]]
+        }
+    }
+    dict set palette secondaryforeground $secondary
     return $palette
 }
 
@@ -556,7 +596,179 @@ proc ::ttkmenu::private::Indicators {menu style palette rows cacheVar} {
     return $result
 }
 
-proc ::ttkmenu::private::Measure {rows palette bounds indicators} {
+proc ::ttkmenu::private::FragmentFont {face options cacheName} {
+    # Cache anonymous font descriptions for this layout. Tk owns their lifetime.
+    upvar 1 $cacheName cache
+    if {![dict size $options]} {
+        return $face
+    }
+    set key [list $face $options]
+    if {![dict exists $cache $key]} {
+        if {$face in [font names]} {
+            set base [font configure $face]
+        } else {
+            set base [font actual $face]
+        }
+        dict set cache $key [dict merge $base $options]
+    }
+    return [dict get $cache $key]
+}
+
+proc ::ttkmenu::private::PrepareLabel {menu row palette prefix cacheName} {
+    # Resolve presentation once per layout, keeping the model label and index for navigation.
+    upvar 1 $cacheName cache
+    set face [dict get $row -font]
+    if {$face eq {}} {
+        set face [dict get $palette font]
+    }
+    dict set row face $face
+    set label [dict get $row -label]
+    set index [dict get $row index]
+    set fragments {}
+    if {[llength $prefix]} {
+        set fragments [uplevel #0 [list {*}$prefix $menu $index $label]]
+    }
+    set ascent [font metrics $face -ascent]
+    set descent [font metrics $face -descent]
+    if {![llength $fragments]} {
+        set pixels [font measure $face $label]
+        dict set row runs [list [list $label $face {} $pixels $ascent]]
+        dict set row labelWidth $pixels
+        dict set row labelHeight [expr {$ascent+$descent}]
+        dict set row baseline [expr {$ascent-($ascent+$descent)/2}]
+        return $row
+    }
+    set width 0
+    set joined {}
+    set runs {}
+    foreach fragment $fragments {
+        if {([llength $fragment] % 2) == 0} {
+            return -code error {expected a label fragment with text followed by option/value pairs}
+        }
+        set text [lindex $fragment 0]
+        append joined $text
+        set options {}
+        set color {}
+        foreach {key value} [lrange $fragment 1 end] {
+            switch -exact -- $key {
+                -weight {
+                    if {$value ni {normal bold}} {
+                        return -code error {fragment -weight must be normal or bold}
+                    }
+                    dict set options $key $value
+                }
+                -slant {
+                    if {$value ni {roman italic}} {
+                        return -code error {fragment -slant must be roman or italic}
+                    }
+                    dict set options $key $value
+                }
+                -underline {
+                    if {![string is boolean -strict $value]} {
+                        return -code error {fragment -underline must be boolean}
+                    }
+                    dict set options $key $value
+                }
+                -foreground {
+                    if {$value eq {default}} {
+                        set color {}
+                    } elseif {$value eq {secondary}} {
+                        set color [dict get $palette secondaryforeground]
+                    } else {
+                        winfo rgb $menu $value
+                        set color $value
+                    }
+                }
+                default {
+                    return -code error "unknown label fragment option \"$key\""
+                }
+            }
+        }
+        set font [FragmentFont $face $options cache]
+        set pixels [font measure $font $text]
+        set rise [font metrics $font -ascent]
+        set fall [font metrics $font -descent]
+        set ascent [expr {max($ascent,$rise)}]
+        set descent [expr {max($descent,$fall)}]
+        incr width $pixels
+        lappend runs [list $text $font $color $pixels $rise]
+    }
+    if {$joined ne $label} {
+        return -code error "label fragments must reproduce the label of $menu entry $index"
+    }
+    dict set row runs $runs
+    dict set row labelWidth $width
+    dict set row labelHeight [expr {$ascent+$descent}]
+    dict set row baseline [expr {$ascent-($ascent+$descent)/2}]
+    return $row
+}
+
+proc ::ttkmenu::private::FitLabel {row space} {
+    # Reserve one ellipsis for the entire row, even if a complete fragment must be dropped.
+    if {[dict get $row labelWidth] <= $space} {
+        return $row
+    }
+    set face [dict get $row face]
+    set dots [font measure $face …]
+    incr space -$dots
+    set visible {}
+    set count 0
+    foreach run [dict get $row runs] {
+        lassign $run text font color pixels rise
+        if {$pixels > $space} {
+            set lo 0
+            set hi [string length $text]
+            while {$lo < $hi} {
+                set mid [expr {($lo+$hi)/2}]
+                if {[font measure $font [string range $text 0 $mid]] <= $space} {
+                    set lo [expr {$mid+1}]
+                } else {
+                    set hi $mid
+                }
+            }
+            if {$lo > 0} {
+                set text [string range $text 0 $lo-1]
+                lappend visible [list $text $font $color [font measure $font $text] $rise]
+                incr count $lo
+            }
+            break
+        }
+        lappend visible $run
+        incr count [string length $text]
+        incr space -$pixels
+    }
+    if {$space >= 0} {
+        lappend visible [list … $face {} $dots [font metrics $face -ascent]]
+    }
+    dict set row visibleChars $count
+    dict set row runs $visible
+    return $row
+}
+
+proc ::ttkmenu::private::PaintLabel {c x y row fg normal {tag {}}} {
+    # Align mixed fonts on one baseline and translate the model mnemonic to a local index.
+    set base [expr {$y+[dict get $row baseline]}]
+    set u [dict get $row -underline]
+    if {($u eq {}) || ([dict exists $row visibleChars] && ($u >= [dict get $row visibleChars]))} {
+        set u -1
+    }
+    foreach run [dict get $row runs] {
+        lassign $run text font color pixels rise
+        if {(!$normal) || ($color eq {})} {
+            set color $fg
+        }
+        $c create text $x [expr {$base-$rise}] -anchor nw -text $text -font $font -fill $color -tags $tag
+        if {($u >= 0) && ($u < [string length $text])} {
+            set start [expr {$x+[font measure $font [string range $text 0 $u-1]]}]
+            set end [expr {$start+[font measure $font [string index $text $u]]}]
+            $c create line $start [expr {$base+1}] $end [expr {$base+1}] -fill $color -tags $tag
+        }
+        incr u -[string length $text]
+        incr x $pixels
+    }
+}
+
+proc ::ttkmenu::private::Measure {menu rows palette bounds indicators prefix} {
     # Align indicators, icons, labels, accelerators and cascade chevrons across all rows.
     dict with palette {}
     set top 0
@@ -565,18 +777,16 @@ proc ::ttkmenu::private::Measure {rows palette bounds indicators} {
     set labelWidth 0
     set keyWidth 0
     set arrowWidth 0
+    set fonts {}
     set measured {}
     foreach row $rows {
         dict set row top $top
         if {[dict get $row type] eq {separator}} {
             incr top [expr {2*$ypadding+1}]
         } else {
-            set face [dict get $row -font]
-            if {$face eq {}} {
-                set face $font
-            }
-            dict set row face $face
-            set height [expr {max($unit,[font metrics $face -linespace])}]
+            set row [PrepareLabel $menu $row $palette $prefix fonts]
+            set face [dict get $row face]
+            set height [expr {max($unit,[dict get $row labelHeight])}]
             set image [dict get $row -image]
             if {$image ne {}} {
                 set iconWidth [expr {max($iconWidth,[image width $image]+$xpadding)}]
@@ -593,7 +803,7 @@ proc ::ttkmenu::private::Measure {rows palette bounds indicators} {
                     set indicatorWidth [expr {max($indicatorWidth,[dict get $indicators $type width])}]
                 }
             }
-            set labelWidth [expr {max($labelWidth,[font measure $face [dict get $row -label]])}]
+            set labelWidth [expr {max($labelWidth,[dict get $row labelWidth])}]
             set key [dict get $row -accelerator]
             if {$key ne {}} {
                 set keyWidth [expr {max($keyWidth,[font measure $face $key]+2*$xpadding)}]
@@ -607,38 +817,18 @@ proc ::ttkmenu::private::Measure {rows palette bounds indicators} {
     set width [expr {min([lindex $bounds 2]-2,$labelX+$labelWidth+$keyWidth+$arrowWidth+2*$xpadding)}]
     set height [expr {min([lindex $bounds 3]-2,$top)}]
     set keyX [expr {$width-$xpadding-$arrowWidth}]
+    set labelSpace [expr {$keyX-$keyWidth-$labelX}]
+    if {$labelWidth > $labelSpace} {
+        set measured [lmap row $measured {
+            if {[dict get $row type] ne {separator}} {
+                set row [FitLabel $row $labelSpace]
+            }
+            set row
+        }]
+    }
     return [dict create rows $measured width $width height $height total $top labelX $labelX keyX $keyX\
                     indicators $indicators indicatorWidth $indicatorWidth arrowWidth $arrowWidth\
-                    labelSpace [expr {$keyX-$keyWidth-$labelX}] palette $palette active -1]
-}
-
-proc ::ttkmenu::private::Fit {face text space} {
-    # Ellipsize labels when the work area is narrower than the requested menu.
-    if {[font measure $face $text] <= $space} {
-        return $text
-    }
-    set lo 0
-    set hi [string length $text]
-    while {$lo < $hi} {
-        set mid [expr {($lo+$hi)/2}]
-        if {[font measure $face "[string range $text 0 $mid]…"] <= $space} {
-            set lo [expr {$mid+1}]
-        } else {
-            set hi $mid
-        }
-    }
-    return "[string range $text 0 $lo-1]…"
-}
-
-proc ::ttkmenu::private::PaintLabel {c labelX y label face fg u {tag {}}} {
-    # Use identical mnemonic geometry on the heading strip and dropdowns.
-    $c create text $labelX $y -anchor w -text $label -font $face -fill $fg -tags $tag
-    if {$u ne {} && $u >= 0 && $u < [string length $label]} {
-        set start [expr {$labelX+[font measure $face [string range $label 0 $u-1]]}]
-        set base [expr {$y+[font metrics $face -ascent]-[font metrics $face -linespace]/2+1}]
-        $c create line $start $base [expr {$start+[font measure $face [string index $label $u]]}] $base -fill $fg\
-                -tags $tag
-    }
+                    labelSpace $labelSpace palette $palette active -1]
 }
 
 proc ::ttkmenu::private::PaintRow {view number} {
@@ -705,16 +895,16 @@ proc ::ttkmenu::private::PaintRow {view number} {
                 -tags $tag
     }
     set face [dict get $row face]
-    set label [::ttkmenu::private::Fit $face [dict get $row -label] $labelSpace]
-    ::ttkmenu::private::PaintLabel $c $labelX $y $label $face $fg [dict get $row -underline] $tag
+    ::ttkmenu::private::PaintLabel $c $labelX $y $row $fg [expr {$state eq {normal}}] $tag
     $c create text $keyX $y -anchor e -text [dict get $row -accelerator] -font $face -fill $fg -tags $tag
 }
 
 oo::class create ::ttkmenu::private::Presenter {
     variable Root Window Style Delay Bounds OnClose Stack Tag Timer RefreshTimer Previous Focus GrabMode Closing
-    variable Origin Armed SwitchTimer SwitchTarget Bar IndicatorCache
+    variable Origin Armed SwitchTimer SwitchTarget Bar IndicatorCache LabelCommand
 
-    constructor {menu window style delay bounds onclose bar} {
+    constructor {menu window style delay bounds onclose bar labelcommand} {
+        set LabelCommand $labelcommand
         set IndicatorCache {}
         set Bar $bar
         set Root $menu
@@ -948,7 +1138,10 @@ oo::class create ::ttkmenu::private::Presenter {
         }
         set palette [::ttkmenu::private::Palette $Style $menu]
         set indicators [::ttkmenu::private::Indicators $menu $Style $palette $rows IndicatorCache]
-        set view [::ttkmenu::private::Measure $rows $palette $Bounds $indicators]
+        set view [::ttkmenu::private::Measure $menu $rows $palette $Bounds $indicators $LabelCommand]
+        if {($Closing) || (![winfo exists $menu])} {
+            return 0
+        }
         dict set view window $window
         dict set view menu $menu
         set width [dict get $view width]
@@ -1471,10 +1664,11 @@ proc ::ttkmenu::menubar {path args} {
     #  -bounds - Optional work area as left, top, width and height in pixels.
     #  -keyboard - Handle F10 and Alt mnemonics in this toplevel, default true.
     #  -openonhover - Allow pointer motion to open the first dropdown, default false.
+    #  -labelcommand - Label fragment command prefix for headings and dropdown entries.
     #  -hoverdelay - Initial heading hover delay in milliseconds, default 250.
     #  -delay - Nested cascade hover delay in milliseconds, default 120.
     # Returns: The new widget pathname.
-    # Synopsis: path -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-openonhover boolean? ?-hoverdelay ms? ?-delay ms? ?-bounds rectangle?
+    # Synopsis: path -menu menu ?-style name? ?-popupstyle name? ?-keyboard boolean? ?-openonhover boolean? ?-hoverdelay ms? ?-labelcommand prefix? ?-delay ms? ?-bounds rectangle?
     if {[winfo exists $path] || [namespace which -command ::$path] ne {}} {
         return -code error "window or command \"$path\" already exists"
     }
@@ -1555,7 +1749,7 @@ oo::class create ::ttkmenu::private::Menubar {
         set Rows {}
         set Tag TtkmenuBar[namespace tail [self]]
         set Options [dict create -menu {} -style TMenubar -popupstyle TPopupMenu -keyboard 1\
-                -openonhover 0 -hoverdelay 250 -delay 120 -bounds {}]
+                -labelcommand {} -openonhover 0 -hoverdelay 250 -delay 120 -bounds {}]
         canvas $W -borderwidth 0 -highlightthickness 0 -takefocus 0 -width 1 -height 1
         # Receive theme changes even before the geometry manager first maps the bar.
         winfo id $W
@@ -1727,6 +1921,7 @@ oo::class create ::ttkmenu::private::Menubar {
                 return -code error "$key must be boolean"
             }
         }
+        llength [dict get $next -labelcommand]
         ::ttkmenu::private::CheckBounds [dict get $next -bounds]
         foreach key {-delay -hoverdelay} {
             set delay [dict get $next $key]
@@ -1735,11 +1930,11 @@ oo::class create ::ttkmenu::private::Menubar {
             }
         }
         my unpost
+        winfo id $menu
+        my Measure $next
         my Detach
         set Options $next
-        winfo id $menu
         bindtags $menu [linsert [bindtags $menu] 0 $Tag]
-        my Measure
     }
 
     method Detach {} {
@@ -1758,45 +1953,49 @@ oo::class create ::ttkmenu::private::Menubar {
         $Canvas delete all
     }
 
-    method Measure {} {
+    method Measure {{settings {}}} {
         # Align headings with a common height while preserving the model indices.
         my CancelHover
-        set menu [my cget -menu]
+        if {$settings eq {}} {
+            set settings $Options
+        }
+        set menu [dict get $settings -menu]
         if {$menu eq {}} {
             return
         }
-        set style [my cget -style]
-        set Palette [::ttkmenu::private::Palette $style $menu]
+        set style [dict get $settings -style]
+        set palette [::ttkmenu::private::Palette $style $menu]
         foreach key {background foreground} {
-            dict set Palette selected$key [ttk::style lookup $style -selected$key {} [dict get $Palette active$key]]
+            dict set palette selected$key [ttk::style lookup $style -selected$key {} [dict get $palette active$key]]
         }
-        dict with Palette {}
-        set Rows {}
+        dict with palette {}
+        set rows {}
         set x 0
-        set Height $unit
+        set fonts {}
+        set height $unit
         foreach row [::ttkmenu::private::ReadRows $menu] {
             set width [expr {2*$xpadding+1}]
             if {[dict get $row type] ne {separator}} {
-                set face [dict get $row -font]
-                if {$face eq {}} {
-                    set face $font
-                }
-                dict set row face $face
-                incr width [font measure $face [dict get $row -label]]
-                set Height [expr {max($Height,[font metrics $face -linespace])}]
+                set row [::ttkmenu::private::PrepareLabel $menu $row $palette [dict get $settings -labelcommand] fonts]
+                incr width [dict get $row labelWidth]
+                set height [expr {max($height,[dict get $row labelHeight])}]
                 set icon [dict get $row -image]
                 if {$icon ne {}} {
                     incr width [expr {[image width $icon]+$xpadding}]
-                    set Height [expr {max($Height,[image height $icon])}]
+                    set height [expr {max($height,[image height $icon])}]
                 }
             }
             dict set row x $x
             dict set row width $width
-            dict set Rows [dict get $row index] $row
+            dict set rows [dict get $row index] $row
             incr x $width
         }
-        incr Height [expr {2*$ypadding+1}]
-        $Canvas configure -width [expr {max(1,$x)}] -height $Height -background $background
+        incr height [expr {2*$ypadding+1}]
+        $Canvas configure -width [expr {max(1,$x)}] -height $height -background $background
+        # Commit the measured headings only after every fragment has been validated.
+        set Rows $rows
+        set Height $height
+        set Palette $palette
         my Draw
     }
 
@@ -1830,9 +2029,8 @@ oo::class create ::ttkmenu::private::Menubar {
                 $Canvas create image $x $y -anchor w -image $icon
                 incr x [expr {[image width $icon]+$xpadding}]
             }
-            set face [dict get $row face]
-            set label [dict get $row -label]
-            ::ttkmenu::private::PaintLabel $Canvas $x $y $label $face $fg [dict get $row -underline]
+            set normal [expr {([dict get $row enabled]) && ($i ne $Selected) && ($i ne $Active)}]
+            ::ttkmenu::private::PaintLabel $Canvas $x $y $row $fg $normal
         }
         $Canvas create line 0 [expr {$Height-1}] [winfo width $W] [expr {$Height-1}] -fill $bordercolor -tags border
     }
@@ -1921,7 +2119,7 @@ oo::class create ::ttkmenu::private::Menubar {
         if {[my Owns]} {
             $::ttkmenu::Session change $child $x $y $bounds
         } else {
-            ::ttkmenu::private::Post $child $x $y [my cget -popupstyle] [my cget -delay] $bounds 0 {} [self]
+            ::ttkmenu::private::Post $child $x $y [my cget -popupstyle] [my cget -delay] $bounds 0 {} [self] [my cget -labelcommand]
         }
         if {$keyboard && [winfo exists $W] && [my Owns]} {
             $::ttkmenu::Session first

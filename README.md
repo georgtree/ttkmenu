@@ -22,6 +22,27 @@ Use the menu's `-postcommand` to enable actions based on the current selection. 
 when opened. Changes to the model during display can be applied with `::ttkmenu::refresh`. This also closes any open
 submenus.
 
+## Emphasizing part of a label
+
+Use `-labelcommand` to emphasize a name and give its identifier a secondary color. The callback
+receives the menu, original entry index and literal label. Return an empty list for ordinary entries.
+
+```tcl
+menu .pick -tearoff 0
+.pick add command -label {Waveform · V(out) (line1)} -command {puts line1}
+proc styleEntry {menu index label} {
+    if {($menu eq {.pick}) && ($index == 0)} {
+        return [list [list {Waveform · }] [list V(out) -weight bold] [list { (line1)} -foreground secondary]]
+    }
+    return {}
+}
+bind . <Button-3> {::ttkmenu::popup .pick %X %Y -labelcommand styleEntry}
+```
+
+The fragments must reproduce the original label exactly. The same option works on
+`ttkmenu::menubar` for headings and dropdowns. Run `wish examples/fragments.tcl` to try both
+presentations with two identically named waveforms.
+
 ## Dark theme example
 
 Configure the style after selecting the application theme. Each theme keeps its own settings.

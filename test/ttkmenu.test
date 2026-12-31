@@ -1070,5 +1070,132 @@ test ttkmenu-hover-10.12 {cross consecutive empty headings after the initial hov
     lappend result [posted]
 } -cleanup ::tmtest::clearBar -result {1 {} {} .m}
 
+### Styled label fragments
+
+namespace eval ::tmtest {
+    proc fragments {token menu index label} {
+        lappend ::styled [list $token $menu $index $label]
+        if {$label eq {Open}} {
+            return [list [list O -foreground secondary] [list pe -weight bold] \
+                    [list n -slant italic -foreground #102030 -underline true]]
+        }
+        if {$label eq {Disabled}} {
+            return [list [list $label -foreground green]]
+        }
+        if {$label eq {File}} {
+            return [list [list $label -weight bold]]
+        }
+        return {}
+    }
+    proc texts {canvas row} {
+        set result {}
+        foreach item [$canvas find withtag row$row] {
+            if {[$canvas type $item] eq {text}} {
+                lappend result [$canvas itemcget $item -text]
+            }
+        }
+        return $result
+    }
+    proc fixedFragments {value menu index label} {
+        return $value
+    }
+}
+
+test ttkmenu-fragments-11.1 {measure mixed runs once and apply state colors on hover} -setup {
+    ::tmtest::setup
+    ttk::style configure Runs.TPopupMenu -secondaryforeground #345678 -disabledforeground #888899 \
+            -activeforeground #abc123
+    .m entryconfigure 2 -font {Courier 15} -underline 2
+    set ::styled {}
+} -body {
+    set w [::tmtest::show -labelcommand {::tmtest::fragments token} -style Runs.TPopupMenu]
+    set ::styled {}
+    refresh
+    set c $w.c
+    lassign [$c find withtag row2] bg first second line third key
+    set bold [$c itemcget $second -font]
+    set last [$c itemcget $third -font]
+    set result [list [::tmtest::texts $c 2] [$c itemcget $first -fill] [font actual $bold -weight] \
+            [font actual $last -slant] [font actual $last -underline] [$c itemcget $third -fill]]
+    lappend result [expr {[lindex [$c coords $line] 0] == [lindex [$c coords $second] 0]+[font measure $bold p]}]
+    lappend result [expr {[lindex [$c coords $third] 0] == [lindex [$c coords $second] 0]+[font measure $bold pe]}]
+    lappend result [$c itemcget [lindex [$c find withtag row0] 1] -fill]
+    set before $::styled
+    ::tmtest::point $w 2 <Motion>
+    lappend result [$c itemcget [lindex [$c find withtag row2] 4] -fill] [expr {$before eq $::styled}] \
+            [lindex $before 1] [llength $before] [.m entrycget 2 -label]
+    ::tmtest::key e
+    lappend result $::calls
+} -cleanup ::tmtest::cleanup -result {{O pe n Ctrl+O} #345678 bold italic 1 #102030 1 1 #888899 #abc123 1 {token .m 2 Open} 5 Open {{open {} {}}}}
+
+test ttkmenu-fragments-11.2 {ellipsis respects accelerator and hidden mnemonic still invokes} -setup {
+    ::tmtest::setup
+    .m delete 3 end
+    set wide [string repeat W 150]
+    .m entryconfigure 2 -label "A${wide}z" -underline 151
+    proc ::tmtest::wide {menu index label} {
+        if {$index == 2} {
+            return [list A [list [string range $label 1 end] -weight bold]]
+        }
+        return {}
+    }
+} -body {
+    set c [::tmtest::show -bounds {0 0 300 300} -labelcommand ::tmtest::wide].c
+    set texts [::tmtest::texts $c 2]
+    lassign [$c find withtag row2] bg first second dots key
+    set result [list [string match {A W* … Ctrl+O} $texts] \
+            [expr {[lindex [$c bbox $dots] 2] < [lindex [$c bbox $key] 0]}]]
+    ::tmtest::key z
+    lappend result $::calls
+} -cleanup {
+    rename ::tmtest::wide {}
+    ::tmtest::cleanup
+} -result {1 1 {{open {} {}}}}
+
+test ttkmenu-fragments-11.3 {bar, dropdown and dynamically populated cascade share a prefix} -setup {
+    ::tmtest::bar
+    set ::styled {}
+} -body {
+    .bar configure -labelcommand {::tmtest::fragments bar}
+    ::tmtest::key F10 Down End Right
+    set result [list [.bar cget -labelcommand] [expr {{bar .main 0 File} in $::styled}] \
+            [::tmtest::texts [grab current .].c 2] [lindex $::styled end]]
+    ::tmtest::key Return
+    lappend result $::calls
+} -cleanup ::tmtest::clearBar -result {{::tmtest::fragments bar} 1 {O pe n Ctrl+O} {bar .m.more 0 {Dynamic 1}} child}
+
+test ttkmenu-fragments-11.4 {bad fragments leave no popup or grab} -setup {
+    ::tmtest::setup
+} -body {
+    set result {}
+    foreach spec {{Other} {{Disabled -weight}} {{Disabled -unknown 1}} {{Disabled -slant bold}}
+            {{Disabled -weight heavy}} {{Disabled -underline nope}} {{Disabled -foreground noSuchColour}}} {
+        lappend result [catch {popup .m 50 50 -wait false -labelcommand [list ::tmtest::fixedFragments $spec]}]
+    }
+    lappend result [posted] [grab current .]
+} -cleanup ::tmtest::cleanup -result {1 1 1 1 1 1 1 {} {}}
+
+test ttkmenu-fragments-11.5 {literal user text and refreshed styles preserve the original model} -setup {
+    ::tmtest::setup
+    .m delete 0 end
+    set literal {Δ [error oops] $name <b>V(out)</b>}
+    .m add command -label $literal
+    set names [lsort [font names]]
+} -body {
+    set c [::tmtest::show -labelcommand [list ::tmtest::fixedFragments [list [list $literal -weight bold]]]].c
+    refresh
+    set result [list [expr {[lindex [::tmtest::texts $c 0] 0] eq $literal}] [expr {[.m entrycget 0 -label] eq $literal}]]
+    unpost
+    lappend result [expr {$names eq [lsort [font names]]}]
+} -cleanup ::tmtest::cleanup -result {1 1 1}
+
+test ttkmenu-fragments-11.6 {a failed heading callback preserves the previous working bar} -setup {
+    ::tmtest::bar
+} -body {
+    set failed [catch {.bar configure -labelcommand {::tmtest::fixedFragments wrong}}]
+    .bar post File
+    list $failed [.bar cget -labelcommand] [posted]
+} -cleanup ::tmtest::clearBar -result {1 {} .m}
+
 cleanupTests
 destroy .
