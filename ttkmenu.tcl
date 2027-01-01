@@ -202,6 +202,22 @@ namespace eval ::ttkmenu {
         within the row keeps the original deadline. Entering the current child cancels the switch.
         Use `-delay 0` for immediate hover opening on the next event loop turn.
 
+        ## Observing popup actions
+        Bind `<<TtkmenuActivity>>` on the Tk application root (`.`) for synchronous notifications.
+        The event data (`%d`) is a Tcl list. The root menu pathname identifies the posting.
+        The stable event destination allows a command to destroy its menu before completion.
+
+        * `post menu X Y` reports a successful posting or heading switch at the requested screen coordinates.
+        * `begin menu indices` identifies an enabled leaf by a list of original Tk indices from root to leaf.
+          The models and lazy cascades are still available. Read them without invoking their postcommands.
+        * `close menu reason` reports dismissal or a heading switch. On activation, `close menu invoke`
+          falls between begin and finish.
+        * `finish menu code` reports the Tcl completion code (zero on success), or `skipped` if the
+          entry disappeared or changed before dispatch. It is sent while the application root exists.
+
+        Listeners should only observe. They need not forward the command. Hover, highlighting and
+        direct calls to the Tk model's `invoke` do not generate activation notifications.
+
         ## Events
         The original dropdown or context menu receives `<<MenuSelect>>` after its active index changes.
         Read it with `$menu index active`. Closing clears that index. On final dismissal the root receives
@@ -327,6 +343,13 @@ proc ::ttkmenu::private::WorkArea {menu x y bounds} {
         }
     }
     return $desktop
+}
+
+proc ::ttkmenu::private::Activity {phase menu args} {
+    # The model and presenter can both disappear during the callback.
+    if {[llength [info commands ::winfo]] && [winfo exists .]} {
+        event generate . <<TtkmenuActivity>> -data [list $phase $menu {*}$args]
+    }
 }
 
 proc ::ttkmenu::private::Post {menu x y style delay bounds wait onclose bar labelcommand} {
@@ -958,6 +981,7 @@ oo::class create ::ttkmenu::private::Presenter {
         set Bounds $bounds
         set old $Root
         set Root $menu
+        ::ttkmenu::private::Activity close $old switch
         if {[winfo exists $old]} {
             event generate $old <<TtkmenuUnposted>> -data switch
         }
@@ -967,7 +991,9 @@ oo::class create ::ttkmenu::private::Presenter {
         set Origin [list $x $y]
         set Armed 0
         try {
-            if {![my Open $Root $x $y] && !$Closing} {
+            if {[my Open $Root $x $y] && !$Closing} {
+                ::ttkmenu::private::Activity post $Root $x $y
+            } elseif {!$Closing} {
                 my close empty
             }
         } on error {message options} {
@@ -1004,6 +1030,7 @@ oo::class create ::ttkmenu::private::Presenter {
         }
         grab set $Window
         focus -force $Window.c
+        ::ttkmenu::private::Activity post $Root $x $y
         return $Window
     }
 
@@ -1048,6 +1075,7 @@ oo::class create ::ttkmenu::private::Presenter {
             destroy $Window
         }
         try {
+            ::ttkmenu::private::Activity close $Root $reason
             if {[winfo exists $Root]} {
                 event generate $Root <<TtkmenuUnposted>> -data $reason
             }
@@ -1392,10 +1420,24 @@ oo::class create ::ttkmenu::private::Presenter {
         }
         set menu [dict get $view menu]
         set index [dict get $row index]
-        my close invoke
-        if {[winfo exists $menu] && [$menu index end] >= $index && [$menu type $index] eq [dict get $row type] &&\
-                    [$menu entrycget $index -label] eq [dict get $row -label]} {
-            $menu invoke $index
+        set root $Root
+        set indices {}
+        foreach parent [lrange $Stack 0 $depth-1] {
+            lappend indices [dict get [lindex [dict get $parent rows] [dict get $parent active]] index]
+        }
+        lappend indices $index
+        ::ttkmenu::private::Activity begin $root $indices
+        set code skipped
+        try {
+            my close invoke
+            if {[winfo exists $menu] && [$menu index end] ne {none} && [$menu index end] >= $index &&\
+                        [$menu type $index] eq [dict get $row type] && [$menu entrycget $index -state] ne {disabled} &&\
+                        [$menu entrycget $index -label] eq [dict get $row -label]} {
+                set code [catch {$menu invoke $index} result options]
+                return -options $options $result
+            }
+        } finally {
+            ::ttkmenu::private::Activity finish $root $code
         }
     }
 
@@ -2292,4 +2334,4 @@ oo::class create ::ttkmenu::private::Menubar {
     }
 }
 
-package provide ttkmenu 0.2
+package provide ttkmenu 0.3

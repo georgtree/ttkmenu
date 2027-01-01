@@ -1,6 +1,6 @@
 # Themed context menus and menubars for Tk 9
 
-ttkmenu 0.2 displays an existing Tk menu in a temporary canvas popup. The application keeps its menu commands, variables
+ttkmenu 0.3 displays an existing Tk menu in a temporary canvas popup. The application keeps its menu commands, variables
 and submenus. The popup draws its own border, disabled text, indicators and arrows using colors from the current ttk
 theme. No compiled menu extension is required.
 
@@ -91,6 +91,16 @@ cleanup, replace bindings on the original menu's `<Unmap>` with `<<TtkmenuUnpost
 prefix. The prefix receives the root menu path and a reason such as `invoke`, `cancel`, `outside`, `focus`, `replace`,
 `destroy`, `empty` or `error`. Cleanup runs before the selected command. Keep the menu alive until invocation completes.
 
+To observe choices without replacing callbacks, bind `<<TtkmenuActivity>>` on the application root.
+The event data is a Tcl list. A successful selection sends `post menu X Y`, `begin menu indices`,
+`close menu invoke` and `finish menu 0` in order. An ordinary dismissal sends only post and close.
+Read the live Tk indices at begin, before cleanup can destroy a submenu. A failed callback reports its
+Tcl completion code. An action invalidated during dismissal reports `skipped`.
+
+```tcl
+bind . <<TtkmenuActivity>> {puts [list activity %d]}
+```
+
 Pass `-wait false` for asynchronous posting on all platforms. The default waits on Windows.  To constrain placement to a
 particular monitor, supply its usable rectangle with `-bounds {left top width height}` on either
 the popup or the menubar. Automatic detection uses TWAPI's optional `twapi_ui` on Windows and
@@ -101,7 +111,7 @@ at 50 ms. Use `-delay 0` to remove the intentional delay for both actions.
 
 ## Scope
 
-Version 0.2 supports single-column context menus, nested cascades, commands, separators, checkbuttons, radiobuttons,
+Version 0.3 supports single-column context menus, nested cascades, commands, separators, checkbuttons, radiobuttons,
 images, keyboard navigation and vertical scrolling. Accelerators are displayed as hints.  Bind the corresponding
 shortcuts in the application. Colors come from the popup style and images occupy a leading column. Tearoff handles are
 skipped.

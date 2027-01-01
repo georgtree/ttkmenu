@@ -1,6 +1,6 @@
 # Run with wish after installation or with TCLLIBPATH pointing to the build directory.
 package require ttkmenu
-wm title . {ttkmenu 0.2  •  Waveforms}
+wm title . {ttkmenu 0.3  •  Waveforms}
 set dark 1
 set grid 1
 set width 2

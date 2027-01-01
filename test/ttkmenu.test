@@ -85,6 +85,65 @@ proc bgerror {message} {
     lappend ::tmtest::errors $::errorInfo
 }
 
+test ttkmenu-activity-1.1 {keyboard activation reports real indices without rebuilding lazy cascades} -setup {
+    ::tmtest::setup
+    set ::events {}
+    bind . <<TtkmenuActivity>> {lappend ::events %d}
+} -body {
+    ::tmtest::show
+    ::tmtest::key End Right Return
+    list $::events $::pre $::calls
+} -cleanup {
+    bind . <<TtkmenuActivity>> {}
+    ::tmtest::cleanup
+} -result {{{post .m 100 110} {begin .m {5 0}} {close .m invoke} {finish .m 0}} 1 child}
+
+test ttkmenu-activity-1.2 {mouse invocation survives destruction of the root model} -setup {
+    ::tmtest::setup
+    set ::events {}
+    bind . <<TtkmenuActivity>> {lappend ::events %d}
+    .m entryconfigure 2 -command {destroy .m}
+} -body {
+    set w [::tmtest::show]
+    ::tmtest::point $w 2 <ButtonPress-1>
+    ::tmtest::point $w 2 <ButtonRelease-1>
+    set ::events
+} -cleanup {
+    bind . <<TtkmenuActivity>> {}
+    ::tmtest::cleanup
+} -result {{post .m 100 110} {begin .m 2} {close .m invoke} {finish .m 0}}
+
+test ttkmenu-activity-1.3 {dismissal and callback errors have distinct outcomes} -setup {
+    ::tmtest::setup
+    set ::events {}
+    bind . <<TtkmenuActivity>> {lappend ::events %d}
+    .m entryconfigure 2 -command {error deliberate}
+} -body {
+    ::tmtest::show
+    ::tmtest::key Escape
+    ::tmtest::show
+    ::tmtest::key Home Return
+    list [lindex $::events 1] [lindex $::events end] [llength $::tmtest::errors]
+} -cleanup {
+    bind . <<TtkmenuActivity>> {}
+    set ::tmtest::errors {}
+    ::tmtest::cleanup
+} -result {{close .m cancel} {finish .m 1} 1}
+
+test ttkmenu-activity-1.4 {dismissal cleanup can invalidate a pending action} -setup {
+    ::tmtest::setup
+    set ::events {}
+    bind . <<TtkmenuActivity>> {lappend ::events %d}
+    bind .m <<TtkmenuUnposted>> {.m delete 0 end}
+} -body {
+    ::tmtest::show
+    ::tmtest::key Home Return
+    list [lindex $::events end] $::calls
+} -cleanup {
+    bind . <<TtkmenuActivity>> {}
+    ::tmtest::cleanup
+} -result {{finish .m skipped} {}}
+
 test ttkmenu-model-1.1 {original stays unmapped and bindtags are restored} -setup {
     ::tmtest::setup
     set tags [bindtags .m]
